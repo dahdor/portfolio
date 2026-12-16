@@ -88,30 +88,31 @@ const SHADOW_FRAG = /* glsl */ `
     // 1. Razor-grounded contact AO footprint hugging the flat monolith base
     vec2 q = abs(rel) - halfBox;
     float boxSdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-    float contactAO = exp(-max(0.0, boxSdf) * 4.5) * 0.66;
+    float contactAO = exp(-max(0.0, boxSdf) * 4.2) * 0.76;
 
     // 2. Directional skylight cast shadow along (-X, +Z) across concrete deck
-    vec2 castVec = vec2(-0.42, 0.36) * min(vMonoSize.y * 0.48, 4.2);
+    vec2 castVec = vec2(-0.46, 0.38) * min(vMonoSize.y * 0.54, 4.8);
     float castLenSq = max(0.001, dot(castVec, castVec));
     float t = clamp(dot(rel, castVec) / castLenSq, 0.0, 1.0);
     vec2 shifted = rel - castVec * t;
     vec2 qs = abs(shifted) - (halfBox - 0.03);
     float castSdf = length(max(qs, 0.0)) + min(max(qs.x, qs.y), 0.0);
-    float penumbra = 0.14 + t * 0.46;
-    float castMask = (1.0 - smoothstep(-0.04, penumbra, castSdf)) * (1.0 - t * 0.54);
+    float penumbra = 0.10 + t * 0.38;
+    float castMask = (1.0 - smoothstep(-0.04, penumbra, castSdf)) * (1.0 - t * 0.44);
 
     // Modulate cast shadow slightly by overhead skylight shafts
     float scrollZ = vWorldPos.z - uTravelZ;
     float skylightPhase = (scrollZ + vWorldPos.x * 0.16) / uBaySpacing;
     float p = fract(skylightPhase);
     float shaft = smoothstep(0.24, 0.285, p) * (1.0 - smoothstep(0.56, 0.61, p));
-    float shaftMod = 0.64 + 0.36 * shaft;
+    float shaftMod = 0.68 + 0.32 * shaft;
 
     float depth = max(0.0, -vWorldPos.z + 4.0);
     float fogFactor = smoothstep(74.0, 250.0, depth);
     float fade = 1.0 - fogFactor * fogFactor;
+    float camNearFade = smoothstep(cameraPosition.z - 0.4, cameraPosition.z - 2.6, vWorldPos.z);
 
-    float alpha = clamp(max(contactAO, castMask * 0.44 * shaftMod), 0.0, 0.72) * fade;
+    float alpha = clamp(max(contactAO, castMask * 0.62 * shaftMod), 0.0, 0.78) * fade * camNearFade;
     if (alpha < 0.004) discard;
 
     gl_FragColor = vec4(uShadowColor, alpha);
@@ -206,12 +207,14 @@ export class MonolithField {
   private readonly monoPosAttr: THREE.InstancedBufferAttribute;
   private readonly monoSizeAttr: THREE.InstancedBufferAttribute;
   private readonly dummy = new THREE.Object3D();
+  private readonly sortedIndices = new Int32Array(MONOLITH_COUNT);
+  private readonly distSqScratch = new Float32Array(MONOLITH_COUNT);
 
   private spawnPhase = 0;
   private openChannelX = 0;
   private stratumCounter = 0;
   private readonly spawnRangeMinZ = -268;
-  private readonly recycleZ = 18;
+  private readonly recycleZ = 12;
   private readonly interaction: MonolithInteraction = {
     grazed: false,
     grazeSide: 0,
@@ -243,11 +246,14 @@ export class MonolithField {
         uColorCrimson: { value: new THREE.Color('#E11D25') },
         uBaySpacing: { value: BAY_SPACING },
       },
+      transparent: true,
+      depthWrite: false,
       toneMapped: true,
     });
 
     this.mesh = new THREE.InstancedMesh(geo, this.material, MONOLITH_COUNT);
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
     this.group.add(this.mesh);
 
     // Instanced floor contact AO + directional cast shadow skirt (1 draw call at y = 0.018)
@@ -264,7 +270,7 @@ export class MonolithField {
       uniforms: {
         uTravelZ: { value: 0 },
         uBaySpacing: { value: BAY_SPACING },
-        uShadowColor: { value: new THREE.Color('#47443D') },
+        uShadowColor: { value: new THREE.Color('#3D3A34') },
       },
       transparent: true,
       depthWrite: false,
@@ -295,7 +301,7 @@ export class MonolithField {
     }
 
     this.seedField();
-    this.syncInstances();
+    this.syncInstances(0, 8.4);
   }
 
   private nextRandom(): number {
@@ -410,6 +416,9 @@ export class MonolithField {
     travelZ: number,
     craftPos: THREE.Vector3,
     craftRoll: number,
+    camPos: THREE.Vector3,
+    minX: number,
+    maxX: number,
     reducedMotion: boolean
   ): MonolithInteraction {
     const out = this.interaction;
@@ -432,11 +441,11 @@ export class MonolithField {
     }
 
     const craftHalfH = 0.24;
-    const craftHalfD = 1.08;
-    // Roll-aware wing clearance prevents 1.24m swept wingtips from clipping monolith faces
+    const craftHalfD = 1.15;
+    // Generous roll-aware wing clearance prevents 1.24m swept wingtips from clipping monoliths at 444 KM/H
     const rollWingSpan = Math.max(
-      1.12,
-      1.20 * Math.abs(Math.cos(craftRoll)) + 0.16 * Math.abs(Math.sin(craftRoll))
+      1.40,
+      1.42 * Math.abs(Math.cos(craftRoll)) + 0.24 * Math.abs(Math.sin(craftRoll))
     );
 
     for (let i = 0; i < MONOLITH_COUNT; i++) {
@@ -454,35 +463,44 @@ export class MonolithField {
         m.flashProgress = Math.min(1.25, m.flashProgress + dt * sweepSpeed);
       }
 
-      if (m.z > -4.2 && m.z < 3.6) {
+      if (m.z > -5.5 && prevZ < 4.0) {
         const hw = m.w * 0.5;
         const hd = m.d * 0.5;
 
         const dx = craftPos.x - m.x;
         const absDx = Math.abs(dx);
         const underTop = craftPos.y - craftHalfH < m.h;
+        const zClosest = prevZ <= 0 && m.z >= 0 ? 0 : Math.min(Math.abs(prevZ), Math.abs(m.z));
 
         const solidX = hw + rollWingSpan;
-        const solidZ = hd + craftHalfD + 0.16;
+        const solidZ = hd + craftHalfD + 0.26;
 
-        if (Math.abs(m.z) < solidZ && absDx < solidX && craftPos.y < m.h + 0.42) {
+        if (zClosest < solidZ && absDx < solidX && craftPos.y < m.h + 0.42) {
           m.wasHit = true;
           out.deflected = true;
-          const pushDir = dx >= 0 ? 1 : -1;
+          let pushDir = dx >= 0 ? 1 : -1;
+          const rightCandidate = m.x + solidX + 0.12;
+          const leftCandidate = m.x - solidX - 0.12;
+          if (pushDir > 0 && rightCandidate > maxX && leftCandidate >= minX) {
+            pushDir = -1;
+          } else if (pushDir < 0 && leftCandidate < minX && rightCandidate <= maxX) {
+            pushDir = 1;
+          }
+
           const overTop = craftPos.y > m.h - 0.55;
           if (overTop) {
             out.deflectPushY += 10.5;
           } else {
-            out.deflectPushX += pushDir * 13.8;
-            out.clampX = m.x + pushDir * (solidX + 0.08);
+            out.deflectPushX += pushDir * 14.5;
+            out.clampX = m.x + pushDir * (solidX + 0.12);
           }
         } else {
           // Generous rewarding near-miss corridor outside wingtip safety envelope
-          const grazeX = hw + 2.55;
-          const grazeZ = hd + 1.35;
+          const grazeX = hw + 2.85;
+          const grazeZ = hd + 1.45;
           const grazeY = m.h + 1.25;
 
-          if (Math.abs(m.z) < grazeZ && absDx < grazeX && craftPos.y < grazeY) {
+          if (zClosest < grazeZ && absDx < grazeX && craftPos.y < grazeY) {
             m.wasGrazed = true;
             if (!underTop && absDx < hw + 0.45) {
               m.grazeSide = 0;
@@ -513,11 +531,11 @@ export class MonolithField {
 
     this.material.uniforms.uTravelZ.value = travelZ;
     this.shadowMaterial.uniforms.uTravelZ.value = travelZ;
-    this.syncInstances();
+    this.syncInstances(camPos.x, camPos.z);
     return out;
   }
 
-  private syncInstances(): void {
+  private syncInstances(camX: number, camZ: number): void {
     const d = this.dummy;
     const flashArr = this.flashAttr.array as Float32Array;
     const edgeArr = this.flashEdgeAttr.array as Float32Array;
@@ -525,37 +543,56 @@ export class MonolithField {
     const posArr = this.monoPosAttr.array as Float32Array;
     const sizeArr = this.monoSizeAttr.array as Float32Array;
 
+    // Back-to-front painter's sort so smooth near-camera dissolve has exact occlusion order
     for (let i = 0; i < MONOLITH_COUNT; i++) {
       const m = this.monoliths[i];
+      const dx = m.x - camX;
+      const dz = m.z - camZ;
+      this.distSqScratch[i] = dx * dx + dz * dz;
+      this.sortedIndices[i] = i;
+    }
+    for (let i = 1; i < MONOLITH_COUNT; i++) {
+      const idx = this.sortedIndices[i];
+      const key = this.distSqScratch[idx];
+      let j = i - 1;
+      while (j >= 0 && this.distSqScratch[this.sortedIndices[j]] < key) {
+        this.sortedIndices[j + 1] = this.sortedIndices[j];
+        j -= 1;
+      }
+      this.sortedIndices[j + 1] = idx;
+    }
+
+    for (let slot = 0; slot < MONOLITH_COUNT; slot++) {
+      const m = this.monoliths[this.sortedIndices[slot]];
 
       d.position.set(m.x, m.y, m.z);
       d.rotation.set(0, 0, 0);
       d.scale.set(m.w, m.h, m.d);
       d.updateMatrix();
-      this.mesh.setMatrixAt(i, d.matrix);
+      this.mesh.setMatrixAt(slot, d.matrix);
 
-      flashArr[i] = m.flash;
-      edgeArr[i] = m.flashEdge;
-      progArr[i] = m.flashProgress;
+      flashArr[slot] = m.flash;
+      edgeArr[slot] = m.flashEdge;
+      progArr[slot] = m.flashProgress;
 
       // Sync instanced contact + cast shadow skirt quad at y = 0.018
-      const castLen = Math.min(m.h * 0.48, 4.2);
-      const castX = -0.42 * castLen;
-      const castZ = 0.36 * castLen;
-      const quadW = m.w + Math.abs(castX) + 2.4;
-      const quadD = m.d + Math.abs(castZ) + 2.4;
+      const castLen = Math.min(m.h * 0.54, 4.8);
+      const castX = -0.46 * castLen;
+      const castZ = 0.38 * castLen;
+      const quadW = m.w + Math.abs(castX) + 2.6;
+      const quadD = m.d + Math.abs(castZ) + 2.6;
 
       d.position.set(m.x + castX * 0.5, 0.018, m.z + castZ * 0.5);
       d.rotation.set(0, 0, 0);
       d.scale.set(quadW, 1, quadD);
       d.updateMatrix();
-      this.shadowMesh.setMatrixAt(i, d.matrix);
+      this.shadowMesh.setMatrixAt(slot, d.matrix);
 
-      posArr[i * 2] = m.x;
-      posArr[i * 2 + 1] = m.z;
-      sizeArr[i * 3] = m.w;
-      sizeArr[i * 3 + 1] = m.h;
-      sizeArr[i * 3 + 2] = m.d;
+      posArr[slot * 2] = m.x;
+      posArr[slot * 2 + 1] = m.z;
+      sizeArr[slot * 3] = m.w;
+      sizeArr[slot * 3 + 1] = m.h;
+      sizeArr[slot * 3 + 2] = m.d;
     }
 
     this.mesh.instanceMatrix.needsUpdate = true;

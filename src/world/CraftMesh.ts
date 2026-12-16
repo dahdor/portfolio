@@ -124,10 +124,10 @@ function buildHullGeometry(): THREE.BufferGeometry {
   pushMirrorTri(v, wingMid, wingRootUnder, wingTipUnder);
   pushMirrorTri(v, chineMid, chineLow, wingRootUnder);
 
-  // Wing trailing edge cap
-  pushMirrorTri(v, wingTipFwd, wingTipUnder, wingTipAft);
-  pushMirrorTri(v, wingTipAft, wingTipUnder, wingRootUnder);
-  pushMirrorTri(v, wingTipAft, wingRootUnder, wingRootAft);
+  // Wing trailing edge cap (+Z outward winding)
+  pushMirrorTri(v, wingTipFwd, wingTipAft, wingTipUnder);
+  pushMirrorTri(v, wingTipAft, wingRootUnder, wingTipUnder);
+  pushMirrorTri(v, wingTipAft, wingRootAft, wingRootUnder);
 
   // Slimmed knife-edge twin canted dorsal fins (~30% thinner profile, steeper stealth sweep)
   const finBaseFwd: [number, number, number] = [0.25, 0.135, 0.34];
@@ -142,15 +142,15 @@ function buildHullGeometry(): THREE.BufferGeometry {
   pushMirrorTri(v, finBaseOut, finTipFwd, finTipAft);
   pushMirrorTri(v, finBaseAft, finBaseOut, finTipAft);
 
-  // Rear transom bulkheads flanking the recessed nozzle cavity
+  // Rear transom bulkheads flanking the recessed nozzle cavity (+Z outward winding)
   const burnTop: [number, number, number] = [0.18, 0.095, 1.06];
   const burnBot: [number, number, number] = [0.16, -0.025, 1.06];
-  pushMirrorTri(v, spineTail, canopyAft, burnTop);
-  pushMirrorTri(v, canopyAft, intakeRearTop, burnTop);
-  pushMirrorTri(v, intakeRearTop, chineRear, burnTop);
-  pushMirrorTri(v, chineRear, chineLow, burnBot);
-  pushMirrorTri(v, chineRear, burnBot, burnTop);
-  pushMirrorTri(v, keelTail, burnBot, chineLow);
+  pushMirrorTri(v, spineTail, burnTop, canopyAft);
+  pushMirrorTri(v, canopyAft, burnTop, intakeRearTop);
+  pushMirrorTri(v, intakeRearTop, burnTop, chineRear);
+  pushMirrorTri(v, chineRear, burnBot, chineLow);
+  pushMirrorTri(v, chineRear, burnTop, burnBot);
+  pushMirrorTri(v, keelTail, chineLow, burnBot);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
@@ -189,13 +189,25 @@ function buildMachinedTrimGeometry(): THREE.BufferGeometry {
   pushMirrorTri(v, c3, s3L, s4L);
   pushMirrorTri(v, c3, s4L, c4);
 
-  // Twin shoulder chine titanium crease strips (catching light directly from behind)
+  // Twin shoulder chine titanium crease strips (+Y/+X/+Z outward winding)
   const sh0: [number, number, number] = [0.335, 0.145, 0.12];
-  const sh0Out: [number, number, number] = [0.358, 0.135, 0.13];
-  const sh1: [number, number, number] = [0.305, 0.116, 1.035];
-  const sh1Out: [number, number, number] = [0.328, 0.105, 1.035];
-  pushMirrorTri(v, sh0, sh0Out, sh1);
-  pushMirrorTri(v, sh0Out, sh1Out, sh1);
+  const sh0Out: [number, number, number] = [0.362, 0.134, 0.13];
+  const sh1: [number, number, number] = [0.305, 0.118, 1.038];
+  const sh1Out: [number, number, number] = [0.332, 0.105, 1.038];
+  pushMirrorTri(v, sh0, sh1, sh0Out);
+  pushMirrorTri(v, sh0Out, sh1, sh1Out);
+
+  // Twin rear dorsal cooling louver chamfers catching overhead skylight from behind
+  const dv0: [number, number, number] = [0.142, 0.174, 0.44];
+  const dv0Out: [number, number, number] = [0.228, 0.156, 0.44];
+  const dv1: [number, number, number] = [0.158, 0.138, 0.86];
+  const dv1Out: [number, number, number] = [0.244, 0.126, 0.86];
+  const dv1Drop: [number, number, number] = [0.162, 0.118, 0.90];
+  const dv1DropOut: [number, number, number] = [0.246, 0.108, 0.90];
+  pushMirrorTri(v, dv0, dv1, dv0Out);
+  pushMirrorTri(v, dv0Out, dv1, dv1Out);
+  pushMirrorTri(v, dv1, dv1Drop, dv1Out);
+  pushMirrorTri(v, dv1Out, dv1Drop, dv1DropOut);
 
   // Swept leading-edge wing chamfer blades
   const w0: [number, number, number] = [0.23, 0.036, -0.58];
@@ -220,44 +232,44 @@ function buildMachinedTrimGeometry(): THREE.BufferGeometry {
   pushMirrorTri(v, f1, f1In, f2);
 
   // Sculpted machined dark-titanium nozzle shroud framing recessed afterburner slit
-  const nTopOut: [number, number, number] = [0.22, 0.115, 1.055];
-  const nTopLip: [number, number, number] = [0.195, 0.098, 1.115];
-  const nTopCtrOut: [number, number, number] = [0.0, 0.125, 1.055];
-  const nTopCtrLip: [number, number, number] = [0.0, 0.106, 1.115];
+  const nTopOut: [number, number, number] = [0.235, 0.120, 1.045];
+  const nTopLip: [number, number, number] = [0.208, 0.104, 1.140];
+  const nTopCtrOut: [number, number, number] = [0.0, 0.132, 1.045];
+  const nTopCtrLip: [number, number, number] = [0.0, 0.114, 1.140];
 
-  const nSideOut: [number, number, number] = [0.245, 0.032, 1.055];
-  const nSideLip: [number, number, number] = [0.215, 0.032, 1.115];
+  const nSideOut: [number, number, number] = [0.260, 0.032, 1.045];
+  const nSideLip: [number, number, number] = [0.232, 0.032, 1.140];
 
-  const nBotOut: [number, number, number] = [0.195, -0.042, 1.055];
-  const nBotLip: [number, number, number] = [0.168, -0.028, 1.115];
-  const nBotCtrOut: [number, number, number] = [0.0, -0.052, 1.055];
-  const nBotCtrLip: [number, number, number] = [0.0, -0.036, 1.115];
+  const nBotOut: [number, number, number] = [0.205, -0.048, 1.045];
+  const nBotLip: [number, number, number] = [0.180, -0.034, 1.140];
+  const nBotCtrOut: [number, number, number] = [0.0, -0.058, 1.045];
+  const nBotCtrLip: [number, number, number] = [0.0, -0.042, 1.140];
 
-  // Outer nozzle shroud beveled cowl
-  pushMirrorTri(v, nTopCtrOut, nTopOut, nTopCtrLip);
-  pushMirrorTri(v, nTopOut, nTopLip, nTopCtrLip);
-  pushMirrorTri(v, nTopOut, nSideOut, nTopLip);
-  pushMirrorTri(v, nSideOut, nSideLip, nTopLip);
-  pushMirrorTri(v, nSideOut, nBotOut, nSideLip);
-  pushMirrorTri(v, nBotOut, nBotLip, nSideLip);
-  pushMirrorTri(v, nBotOut, nBotCtrOut, nBotLip);
-  pushMirrorTri(v, nBotCtrOut, nBotCtrLip, nBotLip);
+  // Outer nozzle shroud beveled cowl (outward +Y/+X/-Y/+Z normals)
+  pushMirrorTri(v, nTopCtrOut, nTopCtrLip, nTopOut);
+  pushMirrorTri(v, nTopOut, nTopCtrLip, nTopLip);
+  pushMirrorTri(v, nTopOut, nTopLip, nSideOut);
+  pushMirrorTri(v, nSideOut, nTopLip, nSideLip);
+  pushMirrorTri(v, nSideOut, nSideLip, nBotOut);
+  pushMirrorTri(v, nBotOut, nSideLip, nBotLip);
+  pushMirrorTri(v, nBotOut, nBotLip, nBotCtrOut);
+  pushMirrorTri(v, nBotCtrOut, nBotLip, nBotCtrLip);
 
-  // Rear nozzle rim bezel thickness (visible straight-on from chase camera)
-  const nTopIn: [number, number, number] = [0.175, 0.084, 1.105];
-  const nTopCtrIn: [number, number, number] = [0.0, 0.090, 1.105];
-  const nSideIn: [number, number, number] = [0.192, 0.032, 1.105];
-  const nBotIn: [number, number, number] = [0.150, -0.018, 1.105];
-  const nBotCtrIn: [number, number, number] = [0.0, -0.024, 1.105];
+  // Rear nozzle rim bezel thickness (+Z normals facing directly toward chase camera)
+  const nTopIn: [number, number, number] = [0.178, 0.084, 1.108];
+  const nTopCtrIn: [number, number, number] = [0.0, 0.090, 1.108];
+  const nSideIn: [number, number, number] = [0.198, 0.032, 1.108];
+  const nBotIn: [number, number, number] = [0.152, -0.018, 1.108];
+  const nBotCtrIn: [number, number, number] = [0.0, -0.024, 1.108];
 
-  pushMirrorTri(v, nTopCtrLip, nTopLip, nTopCtrIn);
-  pushMirrorTri(v, nTopLip, nTopIn, nTopCtrIn);
-  pushMirrorTri(v, nTopLip, nSideLip, nTopIn);
-  pushMirrorTri(v, nSideLip, nSideIn, nTopIn);
-  pushMirrorTri(v, nSideLip, nBotLip, nSideIn);
-  pushMirrorTri(v, nBotLip, nBotIn, nSideIn);
-  pushMirrorTri(v, nBotLip, nBotCtrLip, nBotIn);
-  pushMirrorTri(v, nBotCtrLip, nBotCtrIn, nBotIn);
+  pushMirrorTri(v, nTopCtrLip, nTopCtrIn, nTopLip);
+  pushMirrorTri(v, nTopLip, nTopCtrIn, nTopIn);
+  pushMirrorTri(v, nTopLip, nTopIn, nSideLip);
+  pushMirrorTri(v, nSideLip, nTopIn, nSideIn);
+  pushMirrorTri(v, nSideLip, nSideIn, nBotLip);
+  pushMirrorTri(v, nBotLip, nSideIn, nBotIn);
+  pushMirrorTri(v, nBotLip, nBotIn, nBotCtrLip);
+  pushMirrorTri(v, nBotCtrLip, nBotIn, nBotCtrIn);
 
   // Twin rear lower aero diffuser strakes
   const d0: [number, number, number] = [0.14, -0.05, 0.72];
@@ -273,36 +285,41 @@ function buildMachinedTrimGeometry(): THREE.BufferGeometry {
 }
 
 function buildAfterburnerGeometry(): THREE.BufferGeometry {
-  // Recessed trapezoidal exhaust slit nestled inside the titanium nozzle shroud
-  const positions = new Float32Array([
-    -0.178, 0.084, 1.088,
-     0.178, 0.084, 1.088,
-     0.150, -0.020, 1.088,
+  // Recessed octagonal exhaust aperture nestled inside titanium nozzle shroud, wound CCW from +Z
+  const z = 1.104;
+  const cx = 0.0;
+  const cy = 0.032;
+  const ring: Array<readonly [number, number, number, number]> = [
+    [0.0, 0.090, 0.5, 1.0],
+    [-0.178, 0.084, 0.05, 0.95],
+    [-0.198, 0.032, 0.0, 0.5],
+    [-0.152, -0.018, 0.12, 0.05],
+    [0.0, -0.024, 0.5, 0.0],
+    [0.152, -0.018, 0.88, 0.05],
+    [0.198, 0.032, 1.0, 0.5],
+    [0.178, 0.084, 0.95, 0.95],
+  ];
 
-    -0.178, 0.084, 1.088,
-     0.150, -0.020, 1.088,
-    -0.150, -0.020, 1.088,
-  ]);
-  const uvs = new Float32Array([
-    0, 1,
-    1, 1,
-    1, 0,
+  const positions: number[] = [];
+  const uvs: number[] = [];
 
-    0, 1,
-    1, 0,
-    0, 0,
-  ]);
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i];
+    const b = ring[(i + 1) % ring.length];
+    positions.push(cx, cy, z, a[0], a[1], z, b[0], b[1], z);
+    uvs.push(0.5, 0.5, a[2], a[3], b[2], b[3]);
+  }
 
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.computeVertexNormals();
   return geo;
 }
 
 export class CraftMesh {
   public readonly group = new THREE.Group();
-  public readonly nozzleLocalOffset = new THREE.Vector3(0, 0.032, 1.11);
+  public readonly nozzleLocalOffset = new THREE.Vector3(0, 0.032, 1.112);
   public readonly leftTipLocalOffset = new THREE.Vector3(-1.20, -0.062, 0.96);
   public readonly rightTipLocalOffset = new THREE.Vector3(1.20, -0.062, 0.96);
 
@@ -350,10 +367,10 @@ export class CraftMesh {
           `vec3 craftView = normalize(cameraPosition - vCraftWorldPos);
           vec3 craftFaceN = normalize(cross(dFdx(vCraftWorldPos), dFdy(vCraftWorldPos)));
           float craftNdv = clamp(abs(dot(craftFaceN, craftView)), 0.0, 1.0);
-          float craftRim = pow(1.0 - craftNdv, 5.5);
-          float nonFlatWing = 1.0 - smoothstep(0.84, 0.98, abs(craftFaceN.y)) * 0.78;
-          float craftSkyCatch = (smoothstep(-0.15, 0.72, craftFaceN.y) * 0.8 + 0.2) * nonFlatWing;
-          gl_FragColor.rgb += vec3(0.95, 0.94, 0.91) * craftRim * craftSkyCatch * 0.22;
+          float craftRim = pow(1.0 - craftNdv, 3.8);
+          float nonFlatWing = 1.0 - smoothstep(0.86, 0.98, abs(craftFaceN.y)) * 0.68;
+          float craftSkyCatch = (smoothstep(-0.18, 0.72, craftFaceN.y) * 0.78 + 0.22) * nonFlatWing;
+          gl_FragColor.rgb += vec3(0.95, 0.94, 0.91) * craftRim * craftSkyCatch * 0.36;
           #include <tonemapping_fragment>`
         );
     };
@@ -364,10 +381,10 @@ export class CraftMesh {
 
     const trimGeo = buildMachinedTrimGeometry();
     const trimMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#3A3D45'),
-      roughness: 0.18,
-      metalness: 0.95,
-      envMapIntensity: 2.15,
+      color: new THREE.Color('#4E535E'),
+      roughness: 0.20,
+      metalness: 0.92,
+      envMapIntensity: 2.35,
       flatShading: true,
     });
     const trimMesh = new THREE.Mesh(trimGeo, trimMat);

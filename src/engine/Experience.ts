@@ -307,6 +307,9 @@ export class Experience {
       this.travelZ,
       this.physics.pos,
       this.physics.roll,
+      this.camera.position,
+      this.physics.minX,
+      this.physics.maxX,
       this.reducedMotion
     );
 
@@ -332,29 +335,6 @@ export class Experience {
     this.nozzleWorld.copy(this.craft.nozzleLocalOffset).applyMatrix4(this.craft.group.matrixWorld);
     this.leftTipWorld.copy(this.craft.leftTipLocalOffset).applyMatrix4(this.craft.group.matrixWorld);
     this.rightTipWorld.copy(this.craft.rightTipLocalOffset).applyMatrix4(this.craft.group.matrixWorld);
-
-    this.ribbon.update(
-      dt,
-      this.elapsed,
-      speed,
-      this.camera.position.z,
-      this.nozzleWorld,
-      this.leftTipWorld,
-      this.rightTipWorld,
-      this.physics.roll,
-      this.physics.boostFactor,
-      this.physics.grazePulse
-    );
-
-    this.canyon.update(
-      dt,
-      speed,
-      this.travelZ,
-      this.physics.pos,
-      this.physics.roll,
-      this.physics.boostFactor
-    );
-    this.filaments.update(dt, speed, this.physics.boostFactor, this.reducedMotion);
 
     const isPortrait = this.camera.aspect < 1.0;
     const camLerp = 1 - Math.exp(-6.5 * dt);
@@ -388,7 +368,7 @@ export class Experience {
     this.camera.quaternion.multiply(this.rollQuat);
 
     const baseFov = isPortrait ? 58 : 48;
-    const maxFov = isPortrait ? 70 : 62;
+    const maxFov = isPortrait ? 66 : 62;
     const targetFov = this.reducedMotion
       ? baseFov
       : THREE.MathUtils.lerp(baseFov, maxFov, this.physics.boostFactor) +
@@ -398,6 +378,29 @@ export class Experience {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
     }
+
+    this.ribbon.update(
+      dt,
+      this.elapsed,
+      speed,
+      this.camera.position,
+      this.nozzleWorld,
+      this.leftTipWorld,
+      this.rightTipWorld,
+      this.physics.roll,
+      this.physics.boostFactor,
+      this.physics.grazePulse
+    );
+
+    this.canyon.update(
+      dt,
+      speed,
+      this.travelZ,
+      this.physics.pos,
+      this.physics.roll,
+      this.physics.boostFactor
+    );
+    this.filaments.update(dt, speed, this.physics.boostFactor, this.reducedMotion);
 
     if (!this.isTier2 && this.postTarget && this.postScene && this.postCamera && this.postMaterial) {
       this.renderer.toneMapping = THREE.NoToneMapping;

@@ -113,11 +113,11 @@ void main() {
   float ambientFloor = clamp(0.12 + skyFill * 0.34, 0.04, 0.44);
   float lit = mix(ambientFloor, 1.0, shaft * (0.48 + 0.52 * sunDot));
 
-  // Ceiling louver undersides & upper coffer baffles sit in deep sculptural concrete shadow
+  // Ceiling louver undersides & upper coffer baffles sit in sculptural concrete shadow while preserving top-HUD legibility
   if (vWorldPos.y > 11.8 && n.y < -0.15) {
-    lit *= 0.14;
+    lit = max(0.24, lit * 0.34);
   } else if (vWorldPos.y > 12.2 && abs(n.z) > 0.35) {
-    lit = mix(lit * 0.22, lit * 0.62, step(0.0, n.z));
+    lit = mix(max(0.28, lit * 0.34), lit * 0.68, step(0.0, n.z));
   }
 
   // Deep front/back pier separation

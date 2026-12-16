@@ -31,6 +31,10 @@ float valueNoise(vec2 p) {
 }
 
 void main() {
+  float camDistZ = cameraPosition.z - vWorldPos.z;
+  float nearDissolve = smoothstep(4.2, 6.8, camDistZ) * (1.0 - smoothstep(1.2, 3.4, vWorldPos.z));
+  if (nearDissolve < 0.004) discard;
+
   vec3 n = normalize(vWorldNormal);
   vec3 sunDir = normalize(vec3(0.28, 0.92, -0.26));
 
@@ -73,36 +77,44 @@ void main() {
   col += seamLip * wallMask * 0.022;
   col += chamferSpec + tonalDrift;
 
-  // Signature razor-sharp crimson near-miss edge-flash sweeping up the grazed architectural bevel
+  // Signature razor-sharp crimson near-miss edge-flash strictly on the grazed 45° chamfer & front lip
   if (vFlash > 0.002) {
-    float edgeMask = 0.0;
-    if (vFlashEdge > 0.5) {
-      edgeMask = smoothstep(0.26, 0.46, vLocalPos.x);
-    } else if (vFlashEdge < -0.5) {
-      edgeMask = smoothstep(0.26, 0.46, -vLocalPos.x);
-    } else {
-      edgeMask = smoothstep(0.36, 0.49, vLocalPos.y);
+    float flashCamFade = smoothstep(cameraPosition.z - 2.0, cameraPosition.z - 5.2, vWorldPos.z);
+    float flashAmt = vFlash * flashCamFade;
+
+    if (flashAmt > 0.002) {
+      float rimBand = 0.0;
+
+      if (abs(vFlashEdge) > 0.5) {
+        float signedX = vFlashEdge > 0.5 ? vLocalPos.x : -vLocalPos.x;
+        float sideMatch = smoothstep(0.36, 0.445, signedX);
+        float chamferHit = isChamfer * sideMatch * smoothstep(0.05, 0.42, vLocalPos.z);
+        float frontLip = smoothstep(0.82, 0.96, n.z) * smoothstep(0.415, 0.455, signedX);
+        float excludeFlatSide = 1.0 - smoothstep(0.84, 0.94, abs(n.x));
+        rimBand = clamp(chamferHit * 1.15 + frontLip * 0.92, 0.0, 1.0) * excludeFlatSide;
+      } else {
+        float crownMask = smoothstep(0.465, 0.494, vLocalPos.y);
+        float frontCorner = smoothstep(0.36, 0.455, vLocalPos.z);
+        rimBand = crownMask * frontCorner;
+      }
+
+      float yNorm = clamp(vLocalPos.y + 0.5, 0.0, 1.0);
+      float sweepBand = exp(-pow((yNorm - vFlashProgress * 1.15) * 4.2, 2.0));
+
+      float strike = clamp(rimBand * flashAmt * (0.80 + 0.58 * sweepBand), 0.0, 1.0);
+      vec3 deepCrimson = uColorCrimson * 0.92;
+      vec3 hotSpark = vec3(1.0, 0.22, 0.20);
+      vec3 flashCol = mix(deepCrimson, hotSpark, clamp(sweepBand * flashAmt * 0.52, 0.0, 0.52));
+      col = mix(col, flashCol, strike);
+      col += deepCrimson * rimBand * sweepBand * flashAmt * 0.34;
     }
-
-    float frontBias = smoothstep(-0.25, 0.46, vLocalPos.z);
-    float yNorm = clamp(vLocalPos.y + 0.5, 0.0, 1.0);
-    float sweepBand = exp(-pow((yNorm - vFlashProgress * 1.15) * 3.6, 2.0));
-    float seamBeam = smoothstep(0.36, 0.49, abs(vLocalPos.x)) * (0.45 + 0.55 * frontBias);
-
-    float intensity = vFlash * clamp(
-      edgeMask * (0.72 + 1.05 * sweepBand) * (0.62 + 0.38 * frontBias) + seamBeam * 0.78,
-      0.0,
-      1.45
-    );
-    vec3 flashCol = mix(uColorCrimson, vec3(1.0, 0.44, 0.36), clamp(sweepBand * vFlash * 0.68, 0.0, 0.72));
-    col = mix(col, flashCol, clamp(intensity, 0.0, 1.0));
   }
 
   float depth = max(0.0, -vWorldPos.z + 4.0);
   float fogFactor = smoothstep(74.0, 260.0, depth);
   col = mix(col, uColorHaze, fogFactor * fogFactor);
 
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, nearDissolve);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

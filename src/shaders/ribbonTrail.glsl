@@ -29,15 +29,14 @@ void main() {
     return;
   }
 
-  // Primary crossed dual-plane lacquered crimson slipstream wake
-  float isVerticalCross = step(0.15, vChannel);
+  // Single continuous camera-facing lacquered crimson slipstream wake
   float tailLimit = mix(0.68, 0.99, uBoost);
   float alongMask = 1.0 - smoothstep(0.03, tailLimit, vUv.x);
   alongMask = pow(clamp(alongMask, 0.0, 1.0), mix(1.18, 0.92, uBoost));
 
   float radial = abs(vUv.y * 2.0 - 1.0);
-  // Crisp lacquered ink silhouette — sharp crimson edge, zero blurry pink airbrush halo
-  float profile = smoothstep(1.0, 0.58, radial);
+  // Crisp lacquered ink silhouette — sharp crimson edge, zero center seam or blurry halo
+  float profile = smoothstep(1.0, 0.56, radial);
   float innerCore = pow(clamp(1.0 - radial * 1.85, 0.0, 1.0), 2.0);
 
   // Supersonic Boost Mach-diamond shock chevrons focused crisply along the inner core
@@ -53,9 +52,8 @@ void main() {
   col = mix(col, uColorHot, heat * (1.0 - vUv.x * 0.48));
   col = mix(col, vec3(1.0, 0.86, 0.82), shockNode * uBoost * (1.0 - vUv.x * 0.68) * 0.42);
 
-  float attachSmooth = smoothstep(0.0, 0.025, vUv.x);
-  float crossAlphaMul = mix(1.0, 0.78, isVerticalCross);
-  float alpha = profile * alongMask * camFade * mix(0.94, 0.98, uBoost) * crossAlphaMul * (0.65 + 0.35 * attachSmooth);
+  float attachSmooth = smoothstep(0.0, 0.02, vUv.x);
+  float alpha = profile * alongMask * camFade * mix(0.95, 0.98, uBoost) * (0.86 + 0.14 * attachSmooth);
   alpha = clamp(alpha + innerCore * alongMask * camFade * uGrazePulse * 0.22, 0.0, 0.98);
 
   if (alpha < 0.005) discard;

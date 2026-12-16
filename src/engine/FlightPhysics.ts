@@ -31,8 +31,8 @@ export class FlightPhysics {
   private prevBoost = 0;
   private reducedMotion = false;
 
-  private minX = -7.2;
-  private maxX = 7.2;
+  public minX = -7.2;
+  public maxX = 7.2;
   private minY = 1.05;
   private maxY = 6.2;
 
@@ -83,11 +83,7 @@ export class FlightPhysics {
       this.vel.x += interaction.deflectPushX;
       this.vel.y += interaction.deflectPushY;
       if (interaction.clampX !== null) {
-        this.pos.x = THREE.MathUtils.clamp(
-          THREE.MathUtils.lerp(this.pos.x, interaction.clampX, 0.94),
-          this.minX,
-          this.maxX
-        );
+        this.pos.x = THREE.MathUtils.clamp(interaction.clampX, this.minX, this.maxX);
       }
       this.deflectionDip = 1.0;
     }
@@ -222,33 +218,35 @@ export class FlightPhysics {
     let tx = Math.sin(time * 0.48 * tempo) * lateralAmp;
     let ty = 2.85 + Math.cos(time * 0.34 * tempo) * 0.95;
 
-    // Precision motorsport lookahead: threads safely past monoliths at ~1.7-2.1m clearance inside graze corridor
+    // Precision motorsport lookahead: scales with Boost speed so wingtips stay cleanly inside the graze corridor
     let repelX = 0;
     let repelY = 0;
+    const lookaheadZ = -68 - this.boostFactor * 36;
+    const repelGain = 6.2 + this.boostFactor * 3.0;
 
     for (let i = 0; i < monoliths.length; i++) {
       const m = monoliths[i];
-      if (m.z < -66 || m.z > 1.2) continue;
+      if (m.z < lookaheadZ || m.z > 1.2) continue;
 
       const hw = m.w * 0.5;
       const dx = this.pos.x - m.x;
       const absDx = Math.abs(dx);
-      const safeDist = hw + 1.68;
-      const influence = safeDist + 1.15;
+      const safeDist = hw + 1.90 + this.boostFactor * 0.22;
+      const influence = safeDist + 1.35;
 
       if (absDx < influence && this.pos.y < m.h + 1.0) {
-        const zWeight = THREE.MathUtils.smoothstep(m.z, -66, -10);
+        const zWeight = THREE.MathUtils.smoothstep(m.z, lookaheadZ, -10);
         const proximity = Math.max(0, 1 - absDx / influence);
         const pushDir =
-          Math.abs(dx) < 0.22
+          Math.abs(dx) < 0.24
             ? m.x >= 0
               ? -1
               : 1
             : Math.sign(dx);
 
-        repelX += pushDir * proximity * proximity * zWeight * 5.4;
+        repelX += pushDir * proximity * proximity * zWeight * repelGain;
 
-        if (m.h < 4.8 && absDx < hw + 1.35) {
+        if (m.h < 4.8 && absDx < hw + 1.55) {
           repelY += proximity * zWeight * 2.2;
         }
       }

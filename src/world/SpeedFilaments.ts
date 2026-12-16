@@ -45,13 +45,13 @@ export class SpeedFilaments {
   private activeCount = MAX_FILAMENTS;
 
   constructor() {
-    const geo = new THREE.BoxGeometry(0.014, 0.014, 1.0);
+    const geo = new THREE.BoxGeometry(0.028, 0.024, 1.0);
     this.material = new THREE.ShaderMaterial({
       vertexShader: FILAMENT_VERT,
       fragmentShader: FILAMENT_FRAG,
       uniforms: {
-        uColor: { value: new THREE.Color('#7E7A72') },
-        uOpacity: { value: 0.06 },
+        uColor: { value: new THREE.Color('#F7F5EF') },
+        uOpacity: { value: 0.03 },
       },
       transparent: true,
       depthWrite: false,
@@ -74,13 +74,13 @@ export class SpeedFilaments {
   }
 
   private respawn(i: number, spreadZ: boolean): void {
-    // Strictly peripheral along fluted walls (|x| > 7.2) so HUD corners and flight frame stay razor-clean
+    // Strictly peripheral along outer fluted walls (|x| > 7.5, y below top HUD) so flight corridor stays unobstructed
     const side = i % 2 === 0 ? -1 : 1;
-    this.x[i] = side * (7.35 + Math.random() * 2.55);
-    this.y[i] = 1.2 + Math.random() * 8.4;
+    this.x[i] = side * (7.55 + Math.random() * 2.55);
+    this.y[i] = 1.15 + Math.random() * 7.6;
     this.z[i] = spreadZ ? -145 + Math.random() * 145 : -130 - Math.random() * 35;
-    this.speedMul[i] = 1.15 + Math.random() * 0.42;
-    this.baseLen[i] = 2.8 + Math.random() * 3.6;
+    this.speedMul[i] = 1.2 + Math.random() * 0.45;
+    this.baseLen[i] = 3.2 + Math.random() * 4.2;
   }
 
   public setTier2(isTier2: boolean): void {
@@ -104,18 +104,19 @@ export class SpeedFilaments {
 
   private sync(worldSpeed: number, boost: number): void {
     const speedStretch = THREE.MathUtils.clamp(worldSpeed / 46, 0.5, 2.5);
+    const boostRamp = THREE.MathUtils.smoothstep(boost, 0.22, 0.95);
     const d = this.dummy;
 
     for (let i = 0; i < this.activeCount; i++) {
       d.position.set(this.x[i], this.y[i], this.z[i]);
       d.rotation.set(0, 0, 0);
-      d.scale.set(1, 1, this.baseLen[i] * speedStretch * (1 + boost * 0.72));
+      d.scale.set(1, 1, this.baseLen[i] * speedStretch * (1 + boostRamp * 1.45));
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
     }
 
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.material.uniforms.uOpacity.value = THREE.MathUtils.lerp(0.06, 0.18, boost);
+    this.material.uniforms.uOpacity.value = THREE.MathUtils.lerp(0.03, 0.38, boostRamp);
   }
 
   public dispose(): void {
