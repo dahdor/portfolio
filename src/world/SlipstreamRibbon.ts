@@ -60,7 +60,7 @@ export class SlipstreamRibbon {
   private initialized = false;
 
   constructor() {
-    // Single continuous camera-facing primary ribbon + 2 wingtip condensation wisps in 1 draw call
+    // Single continuous horizontal-frame primary ribbon + 2 wingtip condensation wisps in 1 draw call
     const totalVerts = (MAIN_SEGMENTS + VORTEX_SEGMENTS * 2) * 2;
     this.positions = new Float32Array(totalVerts * 3);
     const uvs = new Float32Array(totalVerts * 2);
@@ -157,6 +157,16 @@ export class SlipstreamRibbon {
     curlSign: number
   ): void {
     const n = track.segments;
+    const jumpX = headX - track.x[0];
+    const maxStepX = Math.max(0.11, dz * 0.42);
+    if (Math.abs(jumpX) > maxStepX) {
+      const excessX = jumpX - Math.sign(jumpX) * maxStepX;
+      const dampEnd = Math.min(6, n - 1);
+      for (let i = 1; i <= dampEnd; i++) {
+        const w = 1 - i / (dampEnd + 1);
+        track.x[i] += excessX * w * 0.55;
+      }
+    }
 
     for (let i = 1; i < n; i++) {
       track.z[i] += dz;
@@ -191,15 +201,16 @@ export class SlipstreamRibbon {
     track.y[0] = headY;
     track.z[0] = headZ;
 
-    // 2-pass Z-weighted Laplacian smoothing eliminates sharp elbow kinks on instant snap turns
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 1; i < n - 1; i++) {
+    const rootSmoothEnd = Math.min(22, n - 2);
+    for (let pass = 0; pass < 4; pass++) {
+      const maxIdx = pass < 2 ? n - 2 : rootSmoothEnd;
+      for (let i = 1; i <= maxIdx; i++) {
         const spanZ = track.z[i + 1] - track.z[i - 1];
         if (spanZ <= 0.0001) continue;
         const w = THREE.MathUtils.clamp((track.z[i] - track.z[i - 1]) / spanZ, 0, 1);
         const interpX = track.x[i - 1] + (track.x[i + 1] - track.x[i - 1]) * w;
         const interpY = track.y[i - 1] + (track.y[i + 1] - track.y[i - 1]) * w;
-        const factor = i < 14 ? 0.34 : 0.24;
+        const factor = i <= 14 ? 0.36 : i <= rootSmoothEnd ? 0.28 : 0.22;
         track.x[i] += (interpX - track.x[i]) * factor;
         track.y[i] += (interpY - track.y[i]) * factor;
       }
@@ -208,7 +219,6 @@ export class SlipstreamRibbon {
 
   private writeTrackVertices(
     track: RibbonTrack,
-    camPos: THREE.Vector3,
     rollCos: number,
     rollSin: number,
     blendNozzleRoll: boolean,
@@ -226,40 +236,42 @@ export class SlipstreamRibbon {
     const styArr = this.smoothTanY;
     const stzArr = this.smoothTanZ;
 
-    // 1. Central-difference unit tangents along the ribbon spline
     for (let i = 0; i < n; i++) {
       const i0 = i === 0 ? 0 : i - 1;
       const i1 = i === n - 1 ? n - 1 : i + 1;
-      let dx = track.x[i1] - track.x[i0];
-      let dy = track.y[i1] - track.y[i0];
-      let dz = track.z[i1] - track.z[i0];
-      if (dz < 0.001) dz = 0.001;
+      const dx = track.x[i1] - track.x[i0];
+      const dy = track.y[i1] - track.y[i0];
+      const dz = Math.max(track.z[i1] - track.z[i0], 0.001);
       const invLen = 1 / Math.hypot(dx, dy, dz);
       txArr[i] = dx * invLen;
       tyArr[i] = dy * invLen;
       tzArr[i] = dz * invLen;
     }
 
-    // 2. 3-tap tangent box smooth guarantees C1-continuous ribbon normals with zero crease folds
-    for (let i = 0; i < n; i++) {
-      if (i === 0 || i === n - 1) {
-        stxArr[i] = txArr[i];
-        styArr[i] = tyArr[i];
-        stzArr[i] = tzArr[i];
-      } else {
-        const sx = txArr[i - 1] * 0.25 + txArr[i] * 0.5 + txArr[i + 1] * 0.25;
-        const sy = tyArr[i - 1] * 0.25 + tyArr[i] * 0.5 + tyArr[i + 1] * 0.25;
-        const sz = tzArr[i - 1] * 0.25 + tzArr[i] * 0.5 + tzArr[i + 1] * 0.25;
-        const invLen = 1 / (Math.hypot(sx, sy, sz) || 1);
-        stxArr[i] = sx * invLen;
-        styArr[i] = sy * invLen;
-        stzArr[i] = sz * invLen;
+    for (let pass = 0; pass < 2; pass++) {
+      const srcX = pass === 0 ? txArr : stxArr;
+      const srcY = pass === 0 ? tyArr : styArr;
+      const srcZ = pass === 0 ? tzArr : stzArr;
+      const dstX = pass === 0 ? stxArr : txArr;
+      const dstY = pass === 0 ? styArr : tyArr;
+      const dstZ = pass === 0 ? stzArr : tzArr;
+
+      for (let i = 0; i < n; i++) {
+        if (i === 0 || i === n - 1) {
+          dstX[i] = srcX[i];
+          dstY[i] = srcY[i];
+          dstZ[i] = srcZ[i];
+        } else {
+          const sx = srcX[i - 1] * 0.25 + srcX[i] * 0.5 + srcX[i + 1] * 0.25;
+          const sy = srcY[i - 1] * 0.25 + srcY[i] * 0.5 + srcY[i + 1] * 0.25;
+          const sz = Math.max(srcZ[i - 1] * 0.25 + srcZ[i] * 0.5 + srcZ[i + 1] * 0.25, 0.001);
+          const invLen = 1 / Math.hypot(sx, sy, sz);
+          dstX[i] = sx * invLen;
+          dstY[i] = sy * invLen;
+          dstZ[i] = sz * invLen;
+        }
       }
     }
-
-    let prevSx = 1;
-    let prevSy = 0;
-    let prevSz = 0;
 
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
@@ -272,76 +284,26 @@ export class SlipstreamRibbon {
       const y = track.y[i];
       const z = track.z[i];
 
-      const tx = stxArr[i];
-      const ty = styArr[i];
-      const tz = stzArr[i];
+      const tz = tzArr[i];
+      // Bound lateral tangent tilt so |sz * hw| stays below SAMPLE_SPACING and adjacent quads never fold
+      const effTx = THREE.MathUtils.clamp(txArr[i], -tz * 0.52, tz * 0.52);
 
-      // World-horizontal perpendicular axis: normalize(cross((0,1,0), T)) = normalize((tz, 0, -tx))
-      const hLen = Math.hypot(tz, tx) || 1;
-      const hx = tz / hLen;
-      const hz = -tx / hLen;
-
-      // Camera-facing billboard axis: cross(T, normalize(camPos - P))
-      const vx = camPos.x - x;
-      const vy = camPos.y - y;
-      const vz = camPos.z - z;
-      const vInv = 1 / (Math.hypot(vx, vy, vz) || 1);
-      const nvx = vx * vInv;
-      const nvy = vy * vInv;
-      const nvz = vz * vInv;
-
-      let cx = ty * nvz - tz * nvy;
-      let cy = tz * nvx - tx * nvz;
-      let cz = tx * nvy - ty * nvx;
-      const cLen = Math.hypot(cx, cy, cz);
-
-      let sx = hx;
+      const hLen = Math.max(Math.hypot(effTx, tz), 1e-4);
+      let sx = tz / hLen;
       let sy = 0;
-      let sz = hz;
+      let sz = -effTx / hLen;
 
-      if (cLen > 0.0001) {
-        cx /= cLen;
-        cy /= cLen;
-        cz /= cLen;
-        // Align camera-facing axis consistently with horizontal right to avoid sightline sign flips
-        if (cx * hx + cz * hz < 0) {
-          cx = -cx;
-          cy = -cy;
-          cz = -cz;
-        }
-        const camWeight = THREE.MathUtils.smoothstep(cLen, 0.08, 0.34);
-        sx = hx + (cx - hx) * camWeight;
-        sy = cy * camWeight;
-        sz = hz + (cz - hz) * camWeight;
-      }
-
-      // Blend subtly toward wing roll strictly at nozzle exit so ribbon seats cleanly inside the exhaust slit
       if (blendNozzleRoll && i < 6) {
-        const nozzleRollW = (1 - i / 6) * 0.16;
-        let rx = rollCos;
-        let ry = rollSin;
-        if (rx * sx + ry * sy < 0) {
-          rx = -rx;
-          ry = -ry;
-        }
-        sx = sx + (rx - sx) * nozzleRollW;
-        sy = sy + (ry - sy) * nozzleRollW;
+        const nozzleRollW = (1 - i / 6) * 0.14;
+        sx = sx + (rollCos - sx) * nozzleRollW;
+        sy = sy + (rollSin - sy) * nozzleRollW;
         sz = sz * (1 - nozzleRollW);
       }
 
-      const sInv = 1 / (Math.hypot(sx, sy, sz) || 1);
+      const sInv = 1 / Math.max(Math.hypot(sx, sy, sz), 1e-4);
       sx *= sInv;
       sy *= sInv;
       sz *= sInv;
-
-      if (i > 0 && sx * prevSx + sy * prevSy + sz * prevSz < 0) {
-        sx = -sx;
-        sy = -sy;
-        sz = -sz;
-      }
-      prevSx = sx;
-      prevSy = sy;
-      prevSz = sz;
 
       const ox = sx * hw;
       const oy = sy * hw;
@@ -391,7 +353,6 @@ export class SlipstreamRibbon {
     const mainTailW = mainPeakW * THREE.MathUtils.lerp(0.24, 0.42, boost);
     this.writeTrackVertices(
       this.mainTrack,
-      camPos,
       rollCos,
       rollSin,
       true,
@@ -403,7 +364,6 @@ export class SlipstreamRibbon {
     const vortexW = THREE.MathUtils.lerp(0.02, 0.036, boost);
     this.writeTrackVertices(
       this.leftVortex,
-      camPos,
       rollCos,
       rollSin,
       false,
@@ -413,7 +373,6 @@ export class SlipstreamRibbon {
     );
     this.writeTrackVertices(
       this.rightVortex,
-      camPos,
       rollCos,
       rollSin,
       false,

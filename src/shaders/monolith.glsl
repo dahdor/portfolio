@@ -32,8 +32,12 @@ float valueNoise(vec2 p) {
 
 void main() {
   float camDistZ = cameraPosition.z - vWorldPos.z;
-  float nearDissolve = smoothstep(4.2, 6.8, camDistZ) * (1.0 - smoothstep(1.2, 3.4, vWorldPos.z));
-  if (nearDissolve < 0.004) discard;
+  float nearDissolve = smoothstep(3.2, 5.8, camDistZ) * (1.0 - smoothstep(1.8, 3.6, vWorldPos.z));
+  if (nearDissolve < 0.999) {
+    if (nearDissolve <= 0.001) discard;
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (nearDissolve <= ign) discard;
+  }
 
   vec3 n = normalize(vWorldNormal);
   vec3 sunDir = normalize(vec3(0.28, 0.92, -0.26));
@@ -114,7 +118,7 @@ void main() {
   float fogFactor = smoothstep(74.0, 260.0, depth);
   col = mix(col, uColorHaze, fogFactor * fogFactor);
 
-  gl_FragColor = vec4(col, nearDissolve);
+  gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }

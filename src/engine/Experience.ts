@@ -307,7 +307,6 @@ export class Experience {
       this.travelZ,
       this.physics.pos,
       this.physics.roll,
-      this.camera.position,
       this.physics.minX,
       this.physics.maxX,
       this.reducedMotion
