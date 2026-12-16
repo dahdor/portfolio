@@ -12,6 +12,7 @@ import {
 } from '../scene/rodLattice';
 import { PendulumField, type PointerRayInput } from '../physics/pendulumField';
 import { CameraRig, DESKTOP_BEATS, MOBILE_BEATS } from '../scene/cameraRig';
+import { createRodMaterial } from '../scene/rodMaterial';
 
 function projectSphereBounds(
   camera: THREE.PerspectiveCamera,
@@ -373,5 +374,41 @@ describe('Desktop (1440x900) & Mobile (390x844) 3-beat camera framing', () => {
     expect(b2.maxX).toBeLessThan(0.98);
     expect(b2.minY).toBeGreaterThan(0.1);
     expect(b2.maxY).toBeLessThan(0.6);
+  });
+});
+
+describe('Rod material GLSL style decoding', () => {
+  test('decodes vRodData.w via rounded floor(vRodData.w + 0.5) instead of raw mod(vRodData.w, 2.0)', () => {
+    const material = createRodMaterial();
+    const shader = {
+      vertexShader: '#include <common>\n#include <project_vertex>',
+      fragmentShader: [
+        '#include <common>',
+        '#include <color_fragment>',
+        '#include <roughnessmap_fragment>',
+        '#include <metalnessmap_fragment>',
+        '#include <emissivemap_fragment>',
+      ].join('\n'),
+    };
+
+    material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, null as never);
+
+    expect(shader.fragmentShader).not.toContain('mod(vRodData.w');
+    expect(shader.fragmentShader).toContain('floor(vRodData.w + 0.5)');
+    expect(shader.fragmentShader).toContain('float isChroma = step(1.5, styleIdx);');
+    expect(shader.fragmentShader).toContain('float isPorcelain = step(0.5, styleIdx - isChroma * 2.0);');
+
+    const step = (edge: number, x: number) => (x < edge ? 0 : 1);
+    for (const styleId of [0, 1, 2, 3]) {
+      for (const eps of [-1e-5, -1e-7, 0, 1e-7, 1e-5]) {
+        const styleIdx = Math.floor(styleId + eps + 0.5);
+        const isChroma = step(1.5, styleIdx);
+        const isPorcelain = step(0.5, styleIdx - isChroma * 2.0);
+        expect(isChroma).toBe(styleId >= 2 ? 1 : 0);
+        expect(isPorcelain).toBe(styleId % 2);
+      }
+    }
+
+    material.dispose();
   });
 });

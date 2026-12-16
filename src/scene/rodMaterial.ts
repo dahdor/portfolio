@@ -57,8 +57,9 @@ float r3d = length(vec3(vRodData.x, restY, vRodData.y));
 float aaCore = max(fwidth(r3d), 0.004);
 float coreMask = 1.0 - smoothstep(1.48 - aaCore, 1.48 + aaCore, r3d);
 
-float isPorcelain = step(0.5, mod(vRodData.w, 2.0));
-float isChroma = step(1.5, vRodData.w);
+float styleIdx = floor(vRodData.w + 0.5);
+float isChroma = step(1.5, styleIdx);
+float isPorcelain = step(0.5, styleIdx - isChroma * 2.0);
 
 vec3 obsidian = vec3(0.011, 0.012, 0.015);
 vec3 porcelain = vec3(0.913, 0.888, 0.823);
@@ -111,10 +112,10 @@ metalnessFactor = mix(shellMetal, 0.14, coreMask);`,
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-totalEmissiveRadiance += (wOchre * ochre * 0.30 + wCobalt * cobalt * 0.34) + coreMask * 0.032 * vermilion;`,
+totalEmissiveRadiance += (wOchre * ochre * 0.38 + wCobalt * cobalt * 0.42) + coreMask * 0.032 * vermilion;`,
       );
   };
 
-  material.customProgramCacheKey = () => 'esfera-rod-v2';
+  material.customProgramCacheKey = () => 'esfera-rod-v3';
   return material;
 }
