@@ -215,7 +215,8 @@ function sampleDistantMesa(lx: number, lz: number, spec: DistantMesaSpec): { h: 
   } else {
     const out = d - cliffW;
     const gullies = (ridgedNoise2D(rx * 3.8, rz * 3.8, 2) - 0.5) * 0.52 * Math.exp(-out * 0.14);
-    h = CLIFF_BASE_Y * 0.88 * Math.exp(-0.15 * out) - 0.85 + gullies;
+    const outerSkirtSink = smoothstep(4.5, 18.0, out) * 6.5;
+    h = CLIFF_BASE_Y * 0.88 * Math.exp(-0.15 * out) - 0.85 + gullies - outerSkirtSink;
   }
 
   return { h: h + spec.baseY, rim };

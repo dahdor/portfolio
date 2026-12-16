@@ -108,6 +108,8 @@ export class TepuiScene {
   // Pointer & LIDAR scan state
   private pointerOver = false;
   private pointerActive = 0;
+  private pointerHitRockTarget = false;
+  private pointerHitRock = 0;
   private laserY = 0.0;
   private passiveLaserY = 6.2;
   private laserIntensity = 0;
@@ -201,6 +203,7 @@ export class TepuiScene {
         uLaserRadius: { value: 7.5 },
         uPointerWorld: { value: this.pointerWorld },
         uPointerActive: { value: 0 },
+        uPointerHitRock: { value: 0 },
         uCameraPos: { value: this.camera.position },
         uIsDistant: { value: 0 },
         uStaticReveal: { value: 0 },
@@ -223,7 +226,7 @@ export class TepuiScene {
     this.materials.push(this.distantMaterial);
 
     // 4. Volumetric 3-Layer Drifting Cloud Sea (Draw calls #4, #5, #6)
-    const octaves = this.isMobile ? 3.0 : 4.0;
+    const octaves = 4.0;
     for (const cfg of CLOUD_LAYER_CONFIGS) {
       const cloudGeo = createCloudLayerGeometry(cfg.size, cfg.height);
       const cloudMat = new ShaderMaterial({
@@ -269,6 +272,7 @@ export class TepuiScene {
         uLaserRadius: { value: 7.5 },
         uPointerWorld: { value: this.pointerWorld },
         uPointerActive: { value: 0 },
+        uPointerHitRock: { value: 0 },
         uPixelRatio: { value: this.dpr },
         uMaxPointSize: { value: this.isMobile ? 2.6 : 3.2 },
         uStaticReveal: { value: 0 },
@@ -341,16 +345,18 @@ export class TepuiScene {
       direction.z,
     );
     if (hit) {
+      this.pointerHitRockTarget = true;
       this.targetPointerWorld.set(hit.x, hit.y, hit.z);
       this.passiveLaserY = clamp(hit.y, 0.2, 10.35);
     } else {
-      // Smoothly map vertical pointer elevation when hovering open mist
+      this.pointerHitRockTarget = false;
       this.passiveLaserY = clamp(1.2 + (ndcY * 0.5 + 0.5) * 9.0, 0.4, 10.2);
     }
   }
 
   public clearPointer(): void {
     this.pointerOver = false;
+    this.pointerHitRockTarget = false;
     this.cameraRig.setPointerNdc(0, 0);
   }
 
@@ -418,11 +424,38 @@ export class TepuiScene {
   };
 
   private updateUniforms(dt: number): void {
+    // Re-evaluate analytic rock hit while pointer stays in viewport so scrolling into Act 3
+    // sky immediately clears stale cliff hits without waiting for pointer movement.
+    if (this.pointerOver && !this.reducedMotion) {
+      this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+      const { origin, direction } = this.raycaster.ray;
+      const hit = raycastTepuiAnalytical(
+        origin.x,
+        origin.y,
+        origin.z,
+        direction.x,
+        direction.y,
+        direction.z,
+      );
+      if (hit) {
+        this.pointerHitRockTarget = true;
+        this.targetPointerWorld.set(hit.x, hit.y, hit.z);
+        this.passiveLaserY = clamp(hit.y, 0.2, 10.35);
+      } else {
+        this.pointerHitRockTarget = false;
+      }
+    }
+
     const damp = 1 - Math.exp(-8.5 * dt);
     this.pointerWorld.lerp(this.targetPointerWorld, damp);
 
     const targetPtrActive = this.pointerOver && !this.reducedMotion ? 1 : 0;
     this.pointerActive += (targetPtrActive - this.pointerActive) * (1 - Math.exp(-6.0 * dt));
+
+    const summitCalm = 1 - smoothstep01((this.scrollProgress - 0.72) / 0.16) * 0.65;
+    const targetHitRock =
+      this.pointerOver && this.pointerHitRockTarget && !this.reducedMotion ? summitCalm : 0;
+    this.pointerHitRock += (targetHitRock - this.pointerHitRock) * (1 - Math.exp(-7.5 * dt));
 
     // Reduced-motion gentle static contour fade
     this.staticReveal += (this.staticRevealTarget - this.staticReveal) * (1 - Math.exp(-8.0 * dt));
@@ -472,6 +505,7 @@ export class TepuiScene {
     this.tepuiMaterial.uniforms.uLaserIntensity!.value = this.laserIntensity;
     this.tepuiMaterial.uniforms.uLaserRadius!.value = this.laserRadius;
     this.tepuiMaterial.uniforms.uPointerActive!.value = this.pointerActive;
+    this.tepuiMaterial.uniforms.uPointerHitRock!.value = this.pointerHitRock;
     this.tepuiMaterial.uniforms.uStaticReveal!.value = this.staticReveal;
 
     this.distantMaterial.uniforms.uTime!.value = activeTime;
@@ -487,6 +521,7 @@ export class TepuiScene {
     this.lidarMaterial.uniforms.uLaserIntensity!.value = this.laserIntensity;
     this.lidarMaterial.uniforms.uLaserRadius!.value = this.laserRadius;
     this.lidarMaterial.uniforms.uPointerActive!.value = this.pointerActive;
+    this.lidarMaterial.uniforms.uPointerHitRock!.value = this.pointerHitRock;
     this.lidarMaterial.uniforms.uStaticReveal!.value = this.staticReveal;
 
     // Emit high-frequency telemetry directly to imperative DOM ref subscriber (0 Vue re-renders)

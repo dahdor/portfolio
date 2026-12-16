@@ -80,6 +80,13 @@ float tepuiPlanformApprox(vec2 p) {
 }
 
 void main() {
+  vec3 viewDir = normalize(vWorldPos - uCameraPos);
+  float forwardScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 2.8);
+  float topDown = max(
+    smoothstep(0.08, 0.42, abs(viewDir.y)) * smoothstep(4.5, 7.6, uCameraPos.y),
+    smoothstep(7.2, 11.2, uCameraPos.y) * 0.78
+  );
+
   vec2 wind = vec2(0.016, 0.008) * uTime * uSpeed;
   vec2 p = vWorldPos.xz * uNoiseScale + wind * 8.5;
 
@@ -94,15 +101,24 @@ void main() {
   float cliffDist = tepuiPlanformApprox(vWorldPos.xz);
   float isUpperWisp = smoothstep(2.0, 2.8, uLayerHeight);
 
-  // Feather cleanly inside the rock footprint so no hard polygon seam cuts the cliff
-  float rockClearance = smoothstep(-0.3, mix(2.2, 1.1, isUpperWisp), cliffDist);
-  // Orographic cloud buildup swelling organically around Mount Roraima's lower cliff flanks
-  float orographic = exp(-pow((cliffDist - mix(2.5, 3.8, isUpperWisp)) / mix(3.8, 6.2, isUpperWisp), 2.0)) * mix(0.22, 0.42, isUpperWisp);
+  // Compute approximate Roraima cliff/talus elevation so cloud planes feather organically where they meet terrain
+  float talusOut = max(cliffDist - 2.15, 0.0);
+  float radialFromCenter = length(vWorldPos.xz - vec2(0.0, -4.0));
+  float skirtDrop = smoothstep(28.0, 48.0, radialFromCenter) * 3.5;
+  float approxTerrainY = cliffDist <= 2.15
+    ? mix(10.1, 5.15, smoothstep(0.0, 2.15, max(cliffDist, 0.0)))
+    : 5.15 * exp(-0.145 * talusOut) - 0.85 * smoothstep(2.5, 16.0, talusOut) - skirtDrop;
+
+  float terrainGap = vWorldPos.y - approxTerrainY;
+  float rockClearance = smoothstep(-0.15, mix(1.45, 2.10, isUpperWisp), terrainGap + (n - 0.5) * 0.78);
+  // Orographic cloud buildup swelling organically around Mount Roraima's lower talus flanks
+  float orographic = exp(-pow((cliffDist - mix(13.5, 8.5, isUpperWisp)) / mix(5.5, 6.8, isUpperWisp), 2.0)) * mix(0.20, 0.36, isUpperWisp);
 
   float radialDist = length(vWorldPos.xz);
-  float outerFade = 1.0 - smoothstep(78.0, 132.0, radialDist);
+  float outerFade = 1.0 - smoothstep(84.0, 138.0, radialDist);
 
-  float cloudField = n * 0.68 + detail * 0.32 + (vBillow - 0.5) * 0.14 + orographic;
+  float lowAngleBoost = 1.0 - topDown;
+  float cloudField = n * 0.62 + detail * 0.38 + (vBillow - 0.5) * 0.16 + orographic;
   // Upper layer forms sculpted drifting wisps curling near cliffs; lower layers form a dense billowing sea
   float lowCut = mix(0.24, 0.44, isUpperWisp);
   float highCut = mix(0.72, 0.80, isUpperWisp);
@@ -115,19 +131,19 @@ void main() {
   float alpha = density * uOpacity * rockClearance * outerFade;
   if (alpha < 0.008) discard;
 
-  // High-contrast sculpted cool slate troughs (#2B3442 sRGB) vs sunlit silver-white billow crests (#CFD8E3 sRGB)
-  vec3 cloudTrough = vec3(0.018, 0.026, 0.044);
-  vec3 cloudBody = vec3(0.165, 0.205, 0.275);
+  // Rich sculpted troughs at low Act 1 angles; airy luminous sunlit silver cumulus when viewing downward in Act 2/3
+  vec3 cloudTrough = mix(vec3(0.014, 0.021, 0.036), vec3(0.118, 0.155, 0.212), topDown);
+  vec3 cloudBody = mix(vec3(0.162, 0.202, 0.272), vec3(0.245, 0.292, 0.362), topDown);
   vec3 cloudCrest = vec3(0.62, 0.68, 0.76);
 
   // Directional sunward self-shadowing + 3D vertex billow crest highlight
   vec2 sunStep = normalize(uSunDir.xz) * 0.42;
   float sunSample = fbmCloud(p + (warp - 0.5) * 1.65 + sunStep);
-  float ridgeShade = clamp((n - sunSample) * 5.2 + 0.42, 0.0, 1.0);
-  float crestLight = clamp(ridgeShade * 0.74 + vBillow * 0.36 + detail * 0.18 - 0.18, 0.0, 1.0);
-
-  vec3 viewDir = normalize(vWorldPos - uCameraPos);
-  float forwardScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 2.8);
+  float detailSun = fbmCloud(p * 2.35 - wind * 3.4 + sunStep * 1.6);
+  float ridgeGain = mix(6.4, 3.2, topDown);
+  float fineRidge = (detail - detailSun) * mix(2.2, 0.45, topDown);
+  float ridgeShade = clamp((n - sunSample) * ridgeGain + fineRidge + mix(0.38, 0.48, topDown), 0.0, 1.0);
+  float crestLight = clamp(ridgeShade * 0.72 + vBillow * (0.38 + lowAngleBoost * 0.08) + detail * 0.20 - 0.20, 0.0, 1.0);
 
   float heightRatio = clamp(uLayerHeight / 3.1, 0.0, 1.0);
   vec3 baseCol = mix(cloudTrough, cloudBody, smoothstep(0.14, 0.66, crestLight + heightRatio * 0.18));

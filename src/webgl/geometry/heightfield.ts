@@ -222,27 +222,26 @@ export function sampleTepuiFull(x: number, z: number): TepuiSample {
   let height: number;
 
   if (d < 0) {
-    // Zone A: Angular stepped Precambrian quartzite slabs separated by crisp labyrinth fissures.
+    // Zone A: Weathered Precambrian quartzite slabs tapering smoothly to SUMMIT_ELEVATION_Y at d = 0
+    // so the cornice rim stays C1-continuous without diagonal heightfield sawtooth notches.
     const macroPlate = voronoiCell2D(x * 0.19 + 1.4, z * 0.19 - 0.9);
     const subPlate = voronoiCell2D(x * 0.42 - 2.3, z * 0.42 + 1.8);
 
-    const benchRaw = fbm2D(x * 0.11, z * 0.11, 2) * 0.5 + 0.5;
-    const benchScaled = benchRaw * 3.0;
-    const benchFrac = benchScaled - Math.floor(benchScaled);
-    const steppedBench = (Math.floor(benchScaled) + smoothstep(0.76, 0.96, benchFrac)) * 0.12;
+    const benchRaw = fbm2D(x * 0.095, z * 0.095, 3) * 0.5 + 0.5;
+    const broadShelf = smoothstep(0.15, 0.85, benchRaw) * 0.22;
 
-    const plateTier = Math.floor(macroPlate.cellHash * 3.0) * 0.065;
-    const plateInterior = smoothstep(0.05, 0.24, macroPlate.edge);
-    const macroFissure = 1 - smoothstep(0.03, 0.19, macroPlate.edge);
-    const subFissure = 1 - smoothstep(0.03, 0.15, subPlate.edge);
+    const plateInterior = smoothstep(0.08, 0.42, macroPlate.edge);
+    const plateRelief = macroPlate.cellHash * 0.055 * plateInterior;
+    const macroFissure = 1 - smoothstep(0.05, 0.25, macroPlate.edge);
+    const subFissure = 1 - smoothstep(0.05, 0.25, subPlate.edge);
 
-    const ridgeCrack = smoothstep(0.78, 0.95, ridgedNoise2D(x * 0.32 + 3.1, z * 0.32 - 1.7, 2));
+    const ridgeCrack = smoothstep(0.70, 0.94, ridgedNoise2D(x * 0.32 + 3.1, z * 0.32 - 1.7, 2));
     crack = clamp(macroFissure * 0.78 + subFissure * 0.44 + ridgeCrack * 0.32, 0, 1);
 
-    const rimUplift = 0.08 * Math.exp(-Math.abs(d) * 1.55);
-    const slabHeight = steppedBench + plateTier * plateInterior;
-    const microGrit = fbm2D(x * 0.85, z * 0.85, 2) * 0.008;
-    height = SUMMIT_ELEVATION_Y + slabHeight - crack * 0.15 + rimUplift + microGrit;
+    const interiorFade = smoothstep(0.0, 1.45, -d);
+    const fissureDrop = macroFissure * 0.075;
+    const microGrit = fbm2D(x * 0.75, z * 0.75, 2) * 0.008;
+    height = SUMMIT_ELEVATION_Y + (broadShelf + plateRelief - fissureDrop + microGrit) * interiorFade;
   } else if (d <= CLIFF_BAND_WIDTH) {
     // Zone B: Sheer 490m vertical Precambrian quartzite wall with terraced horizontal strata & vertical fluting.
     const t = clamp(d / CLIFF_BAND_WIDTH, 0, 1);

@@ -211,7 +211,7 @@ defineExpose({ applyScrollVisuals });
   align-items: center;
   justify-content: center;
   padding: 0 calc(var(--hud-inset-x) + 1rem);
-  padding-bottom: 30vh;
+  padding-bottom: 32.5vh;
   opacity: 0;
   pointer-events: none;
 }
@@ -220,10 +220,10 @@ defineExpose({ applyScrollVisuals });
   position: fixed;
   inset: 0;
   background: radial-gradient(
-    ellipse 58% 42% at 50% 35%,
-    rgba(14, 18, 24, 0.44) 0%,
-    rgba(14, 18, 24, 0.18) 44%,
-    rgba(14, 18, 24, 0) 76%
+    ellipse 60% 44% at 50% 38%,
+    rgba(12, 16, 22, 0.56) 0%,
+    rgba(12, 16, 22, 0.24) 48%,
+    rgba(12, 16, 22, 0) 78%
   );
   pointer-events: none;
 }

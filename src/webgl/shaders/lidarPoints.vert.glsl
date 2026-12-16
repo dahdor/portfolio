@@ -9,6 +9,7 @@ uniform float uLaserIntensity;
 uniform float uLaserRadius;
 uniform vec3 uPointerWorld;
 uniform float uPointerActive;
+uniform float uPointerHitRock;
 uniform float uPixelRatio;
 uniform float uMaxPointSize;
 uniform float uStaticReveal;
@@ -39,12 +40,13 @@ void main() {
   float dz = worldPos.z - waveZ;
   float sEdgeArg = dz / 0.24;
   float sEdge = exp(-(sEdgeArg * sEdgeArg));
-  float sWake = smoothstep(-4.8, 0.0, dz) * step(dz, 0.12) * exp(dz * 0.55);
-  float sEnergyRaw = max(sWake * 0.72, sEdge * 1.15) * isSummitPt * summitEnv * uLaserIntensity;
+  float sWake = smoothstep(-1.6, 0.0, dz) * step(dz, 0.08) * exp(dz * 1.85);
+  float sEnergyRaw = max(sWake * 0.68, sEdge * 1.15) * isSummitPt * summitEnv * uLaserIntensity;
 
+  float activeRockPtr = uPointerActive * uPointerHitRock;
   float distToPtr = distance(worldPos.xyz, uPointerWorld);
-  float ptrGlow = exp(-distToPtr * 0.28) * uPointerActive * mix(1.0, 0.5, isSummitPt);
-  float radialMask = mix(exp(-length(worldPos.xz - uPointerWorld.xz) / max(uLaserRadius, 0.1)) * uPointerActive, 1.0, uLaserIntensity);
+  float ptrGlow = exp(-distToPtr * 0.34) * activeRockPtr * mix(1.0, 0.14, isSummitPt);
+  float radialMask = mix(exp(-length(worldPos.xz - uPointerWorld.xz) / max(uLaserRadius, 0.1)) * activeRockPtr, 1.0, uLaserIntensity);
 
   float shimmer = 0.90 + 0.10 * sin(uTime * 1.5 + aPhase * 6.28318);
   float wakeEnergy = vEnergyRaw * radialMask * (0.30 + 0.90 * uLaserIntensity) + sEnergyRaw;

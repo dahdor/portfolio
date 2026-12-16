@@ -5,6 +5,7 @@ uniform float uLaserIntensity;
 uniform float uLaserRadius;
 uniform vec3 uPointerWorld;
 uniform float uPointerActive;
+uniform float uPointerHitRock;
 uniform vec3 uCameraPos;
 uniform float uIsDistant;
 uniform float uStaticReveal;
@@ -215,41 +216,43 @@ void main() {
     float vWake = smoothstep(-2.0, 0.0, dy) * step(dy, 0.04) * exp(dy * 1.15) * wallMask * vertHandOff;
 
     float pointerDist = length(vWorldPos.xz - uPointerWorld.xz);
-    float localMask = exp(-pointerDist / max(uLaserRadius, 0.1)) * uPointerActive;
+    float activeRockPtr = uPointerActive * uPointerHitRock;
+    float localMask = exp(-pointerDist / max(uLaserRadius, 0.1)) * activeRockPtr;
     float scanMask = clamp(mix(localMask, 1.0, uLaserIntensity), 0.0, 1.0);
-    float activePower = max(uPointerActive * 0.58, uLaserIntensity);
+    float activePower = max(activeRockPtr * 0.58, uLaserIntensity);
 
-    // 2. Summit plateau horizontal survey wave when uLaserY > 9.75 (zero pink-floor blowout!)
+    // 2. Summit plateau horizontal survey wave when uLaserY > 9.75
     float summitT = clamp((uLaserY - 9.75) / 0.90, 0.0, 1.0);
     float summitEnv = smoothstep(0.0, 0.06, summitT) * (1.0 - smoothstep(0.90, 1.0, summitT));
     float waveZ = mix(-2.2, 12.8, summitT);
     float dz = vWorldPos.z - waveZ;
     float fwZ = max(fwidth(vWorldPos.z), 0.008);
-    float sCoreW = clamp(fwZ * 1.75, 0.025, 0.078);
-    float sHaloW = clamp(fwZ * 4.8, 0.075, 0.20);
+    float sCoreW = clamp(fwZ * 1.75, 0.025, 0.075);
+    float sHaloW = clamp(fwZ * 4.2, 0.062, 0.165);
 
     float sCoreArg = dz / sCoreW;
     float sHaloArg = dz / sHaloW;
     float sCore = exp(-(sCoreArg * sCoreArg)) * isSummitFlat * summitEnv * uLaserIntensity;
-    float sHalo = exp(-(sHaloArg * sHaloArg)) * 0.26 * isSummitFlat * summitEnv * uLaserIntensity;
-    float sWake = smoothstep(-5.8, 0.0, dz) * step(dz, 0.06) * exp(dz * 0.52) * isSummitFlat * summitEnv * uLaserIntensity;
+    float sHalo = exp(-(sHaloArg * sHaloArg)) * 0.22 * isSummitFlat * summitEnv * uLaserIntensity;
+    float sWake = smoothstep(-1.6, 0.0, dz) * step(dz, 0.05) * exp(dz * 1.85) * isSummitFlat * summitEnv * uLaserIntensity;
 
-    // Delicate fissure trace under passive pointer hover on summit plateau
-    float summitPtrFissure = vCrack * localMask * isSummitFlat * (1.0 - uLaserIntensity) * 0.52;
+    // Hairline contour glint strictly within 2 units of active rock raycast hit (zero broad crevice glow)
+    float summitPtrFissure = majorLine * exp(-pointerDist / 1.8) * activeRockPtr * isSummitFlat * (1.0 - uLaserIntensity) * 0.12;
 
     // HDR surgical crimson laser core (triggers tight selective bloom without pastel-pink blowout)
     vec3 lidarCoreHDR = vec3(1.88, 0.17, 0.21);
     vec3 lidarCrimson = vec3(0.92, 0.026, 0.038);
 
     color += lidarCoreHDR * (vCore * scanMask * (0.45 + 0.95 * activePower) + sCore * 1.35);
-    color += lidarCrimson * (vHalo * scanMask * activePower * 0.68 + sHalo * 0.72);
+    color += lidarCrimson * (vHalo * scanMask * activePower * 0.68 + sHalo * 0.62);
 
-    // Contours & geological fissures caught inside decaying wake ignite cleanly in crimson
+    // Contours & hairline fissures caught inside tight decaying wake ignite cleanly in crimson
     float cliffWakeLines = (majorLine * 1.55 + minorLine * 0.75 + vRim * 0.25) * vWake * scanMask;
-    float crackTight = clamp(vCrack, 0.0, 1.0);
-    crackTight = crackTight * crackTight;
-    float summitWakeFissures = (crackTight * 1.15 + majorLine * 0.42) * sWake;
-    color += lidarCrimson * (cliffWakeLines * (0.55 + 1.05 * uLaserIntensity) + summitWakeFissures * 0.95 + summitPtrFissure);
+    float crackVal = clamp(vCrack, 0.0, 1.0);
+    float crackSq = crackVal * crackVal;
+    float crackHairline = crackSq * crackSq * crackVal;
+    float summitWakeFissures = (majorLine * 0.65 + crackHairline * 0.28) * sWake;
+    color += lidarCrimson * (cliffWakeLines * (0.55 + 1.05 * uLaserIntensity) + summitWakeFissures * 0.85 + summitPtrFissure);
 
     // Reduced-motion gentle static crimson contour highlight on SCAN trigger
     if (uStaticReveal > 0.001) {
@@ -272,12 +275,22 @@ void main() {
   fogColor = mix(fogColor, fogHorizon, sunScatter * (1.0 - heightBand * 0.62) * 0.44);
 
   float distFog = 1.0 - exp(-dist * mix(0.0106, 0.0172, uIsDistant));
-  // Softened cloudImmersion lets talus apron emerge cleanly through distinct 3D cloud billows
-  float cloudImmersion = smoothstep(1.85, -0.35, vWorldPos.y) * 0.80;
-  float totalFog = clamp(max(distFog, cloudImmersion), 0.0, 0.98);
+  // Dissolve lowest talus skirt cleanly into cloud sea; deep buried mesh skirts match lower sky dome exactly
+  float cloudImmersion = smoothstep(1.95, 0.05, vWorldPos.y) * 0.82;
+  float skirtDissolve = smoothstep(1.15, -0.22, vWorldPos.y);
+  cloudImmersion = max(cloudImmersion, skirtDissolve);
+
+  vec3 skyUnderCloud = mix(vec3(0.054, 0.070, 0.102), vec3(0.225, 0.268, 0.342), smoothstep(-0.34, 0.02, viewDir.y));
+  float buriedSkirt = smoothstep(0.15, -1.65, vWorldPos.y);
+  float act2TalusBlend = smoothstep(1.35, 0.10, vWorldPos.y) * (1.0 - buriedSkirt) * smoothstep(0.08, 0.40, -viewDir.y);
+  fogColor = mix(fogColor, vec3(0.29, 0.34, 0.41), act2TalusBlend * 0.48);
+  fogColor = mix(fogColor, skyUnderCloud, buriedSkirt);
+
+  float totalFog = clamp(max(distFog, cloudImmersion), 0.0, 1.0);
   if (uIsDistant > 0.5) {
-    totalFog = clamp(max(totalFog, 0.56), 0.0, 0.96);
-    fogColor = mix(fogColor, vec3(0.24, 0.29, 0.37), 0.32);
+    totalFog = clamp(max(totalFog, 0.56), 0.0, 1.0);
+    fogColor = mix(fogColor, mix(vec3(0.24, 0.29, 0.37), skyUnderCloud, buriedSkirt), 0.32);
+    fogColor = mix(fogColor, skyUnderCloud, buriedSkirt);
   }
 
   color = mix(color, fogColor, totalFog);
