@@ -190,7 +190,7 @@ defineExpose({ applyScrollVisuals });
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: rgba(238, 242, 247, 0.84);
-  text-shadow: 0 1px 14px rgba(14, 18, 24, 0.72);
+  text-shadow: 0 1px 16px rgba(10, 14, 20, 0.9);
   font-variant-numeric: tabular-nums;
   will-change: opacity, transform;
 }
@@ -200,7 +200,7 @@ defineExpose({ applyScrollVisuals });
 }
 
 .cue-right.is-dimmed {
-  opacity: 0.45;
+  opacity: 0.65;
 }
 
 .summit-stage {

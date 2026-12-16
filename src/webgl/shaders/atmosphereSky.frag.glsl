@@ -39,15 +39,26 @@ void main() {
   col = mix(col, skyZenith, smoothstep(0.36, 0.86, y));
 
   // Smooth Gaussian temperature-inversion silver band hugging the horizon
-  float inversionBand = exp(-pow((y - 0.005) / 0.095, 2.0));
+  float invDelta = (y - 0.005) / 0.095;
+  float inversionBand = exp(-(invDelta * invDelta));
   col = mix(col, horizonGlow, inversionBand * 0.46);
 
   // Soft azimuth boost toward cold raking sun
   vec3 sunDir = normalize(uSunDir);
-  float sunAzimuth = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0), 3.0);
-  float horizonSpread = exp(-pow((y - 0.015) / 0.15, 2.0));
+  vec3 horiz = vec3(dir.x, 0.0, dir.z);
+  float hLen = length(horiz);
+  vec3 hDir = hLen > 1e-4 ? horiz / hLen : vec3(1.0, 0.0, 0.0);
+  vec3 sunHoriz = normalize(vec3(sunDir.x, 0.0, sunDir.z));
+  float azDot = max(dot(hDir, sunHoriz), 0.0);
+  float sunAzimuth = azDot * azDot * azDot;
+  float sprDelta = (y - 0.015) / 0.15;
+  float horizonSpread = exp(-(sprDelta * sprDelta));
   col *= 1.0 + sunAzimuth * horizonSpread * 0.20;
-  col += horizonGlow * pow(max(dot(dir, sunDir), 0.0), 10.0) * 0.14 * exp(-pow(y / 0.28, 2.0));
+  float sd = max(dot(dir, sunDir), 0.0);
+  float sd2 = sd * sd;
+  float sd4 = sd2 * sd2;
+  float yRatio = y / 0.28;
+  col += horizonGlow * (sd4 * sd4 * sd2) * 0.14 * exp(-(yRatio * yRatio));
 
   // Subtle sheared high-altitude overcast cloud veils
   vec2 skyUv = dir.xz / (abs(y) + 0.26);

@@ -80,8 +80,10 @@ float tepuiPlanformApprox(vec2 p) {
 }
 
 void main() {
-  vec3 viewDir = normalize(vWorldPos - uCameraPos);
-  float forwardScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 2.8);
+  vec3 toFrag = vWorldPos - uCameraPos;
+  float camDist = max(length(toFrag), 1e-4);
+  vec3 viewDir = toFrag / camDist;
+  float forwardScatter = pow(max(dot(viewDir, normalize(uSunDir)), 1e-5), 2.8);
   float topDown = max(
     smoothstep(0.08, 0.42, abs(viewDir.y)) * smoothstep(4.5, 7.6, uCameraPos.y),
     smoothstep(7.2, 11.2, uCameraPos.y) * 0.78
@@ -112,7 +114,8 @@ void main() {
   float terrainGap = vWorldPos.y - approxTerrainY;
   float rockClearance = smoothstep(-0.15, mix(1.45, 2.10, isUpperWisp), terrainGap + (n - 0.5) * 0.78);
   // Orographic cloud buildup swelling organically around Mount Roraima's lower talus flanks
-  float orographic = exp(-pow((cliffDist - mix(13.5, 8.5, isUpperWisp)) / mix(5.5, 6.8, isUpperWisp), 2.0)) * mix(0.20, 0.36, isUpperWisp);
+  float oroDelta = (cliffDist - mix(13.5, 8.5, isUpperWisp)) / mix(5.5, 6.8, isUpperWisp);
+  float orographic = exp(-(oroDelta * oroDelta)) * mix(0.20, 0.36, isUpperWisp);
 
   float radialDist = length(vWorldPos.xz);
   float outerFade = 1.0 - smoothstep(84.0, 138.0, radialDist);
@@ -125,7 +128,8 @@ void main() {
   float density = smoothstep(lowCut, highCut, cloudField) * uDensity;
   if (isUpperWisp > 0.5) {
     float cliffZone = 0.35 + 0.65 * exp(-max(cliffDist - 2.0, 0.0) * 0.055);
-    density *= cliffZone;
+    float farWispFade = 1.0 - smoothstep(42.0, 74.0, radialDist);
+    density *= cliffZone * farWispFade;
   }
 
   float alpha = density * uOpacity * rockClearance * outerFade;
@@ -155,7 +159,6 @@ void main() {
   baseCol += vec3(0.784, 0.018, 0.027) * 0.22 * laserBelow * cliffHalo * density;
 
   // Keep foreground billows crisp and high-contrast; blend smoothly into silver mist only beyond camDist > 48
-  float camDist = length(uCameraPos - vWorldPos);
   float mistBlend = smoothstep(48.0, 145.0, camDist);
   vec3 farMist = mix(vec3(0.225, 0.268, 0.342), cloudCrest * 0.76, forwardScatter * 0.58);
   baseCol = mix(baseCol, farMist, mistBlend * 0.68);

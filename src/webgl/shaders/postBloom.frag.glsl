@@ -5,6 +5,14 @@ uniform float uExtractBright;
 
 varying vec2 vUv;
 
+float safeChannel(float v) {
+  return v >= 0.0 && v < 65000.0 ? min(v, 16.0) : 0.0;
+}
+
+vec3 safeRgb(vec3 c) {
+  return vec3(safeChannel(c.r), safeChannel(c.g), safeChannel(c.b));
+}
+
 vec3 extractEmissive(vec3 c) {
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
   float maxChan = max(c.r, max(c.g, c.b));
@@ -15,7 +23,7 @@ vec3 extractEmissive(vec3 c) {
 }
 
 vec3 samplePixel(vec2 uv) {
-  vec3 c = texture2D(tInput, uv).rgb;
+  vec3 c = safeRgb(texture2D(tInput, uv).rgb);
   return uExtractBright > 0.5 ? extractEmissive(c) : c;
 }
 

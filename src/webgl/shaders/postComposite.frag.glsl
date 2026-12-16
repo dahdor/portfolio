@@ -22,8 +22,16 @@ vec3 acesFilmic(vec3 x) {
   return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
 }
 
+float safeChannel(float v) {
+  return v >= 0.0 && v < 65000.0 ? min(v, 16.0) : 0.0;
+}
+
+vec3 safeRgb(vec3 c) {
+  return vec3(safeChannel(c.r), safeChannel(c.g), safeChannel(c.b));
+}
+
 vec3 linearToSrgb(vec3 c) {
-  return mix(c * 12.92, pow(max(c, 0.0), vec3(1.0 / 2.4)) * 1.055 - 0.055, step(0.0031308, c));
+  return mix(c * 12.92, pow(max(c, 1e-5), vec3(1.0 / 2.4)) * 1.055 - 0.055, step(0.0031308, c));
 }
 
 void main() {
@@ -34,16 +42,17 @@ void main() {
   vec3 sceneCol;
   float dispersion = 0.0014 * uScanPeak * radial;
   if (dispersion > 0.00005) {
-    vec2 dir = normalize(centered + 1e-6) * dispersion;
+    vec2 dir = (centered / max(radial, 1e-5)) * dispersion;
     sceneCol.r = texture2D(tScene, vUv + dir).r;
     sceneCol.g = texture2D(tScene, vUv).g;
     sceneCol.b = texture2D(tScene, vUv - dir).b;
   } else {
     sceneCol = texture2D(tScene, vUv).rgb;
   }
+  sceneCol = safeRgb(sceneCol);
 
   if (uBloomStrength > 0.001) {
-    vec3 bloomCol = texture2D(tBloom, vUv).rgb;
+    vec3 bloomCol = safeRgb(texture2D(tBloom, vUv).rgb);
     sceneCol += bloomCol * uBloomStrength;
   }
 

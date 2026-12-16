@@ -85,9 +85,11 @@ float triplanarStrata(vec3 wp, vec3 n) {
 }
 
 void main() {
-  vec3 V = normalize(uCameraPos - vWorldPos);
-  float dist = length(uCameraPos - vWorldPos);
-  vec3 N = normalize(vNormal);
+  vec3 toCam = uCameraPos - vWorldPos;
+  float dist = max(length(toCam), 1e-4);
+  vec3 V = toCam / dist;
+  float nLen2 = dot(vNormal, vNormal);
+  vec3 N = nLen2 > 1e-10 ? vNormal * inversesqrt(nLen2) : vec3(0.0, 1.0, 0.0);
 
   float isSummitFlat = (1.0 - smoothstep(0.12, 0.46, vSlope)) * smoothstep(8.6, 9.85, vWorldPos.y);
 
@@ -116,7 +118,9 @@ void main() {
     float det = dot(dpdx, r1);
     float bumpScale = mix(0.14, 0.54, vSlope) * (1.0 - smoothstep(46.0, 96.0, dist));
     vec3 surfGrad = sign(det) * (drdx * r1 + drdy * r2);
-    N = normalize(abs(det) * N - surfGrad * bumpScale);
+    vec3 perturbed = abs(det) * N - surfGrad * bumpScale;
+    float pLen2 = dot(perturbed, perturbed);
+    N = pLen2 > 1e-10 ? perturbed * inversesqrt(pLen2) : N;
   } else {
     strata = fbm3(vec3(vWorldPos.xz * 0.22, vWorldPos.y * 1.9));
   }
@@ -145,7 +149,9 @@ void main() {
 
   // High-altitude cold raking mountain sunlight (14 deg) + matte mineral GGX micro-specular
   vec3 L = normalize(uSunDir);
-  vec3 H = normalize(L + V);
+  vec3 halfVec = L + V;
+  float hLen2 = dot(halfVec, halfVec);
+  vec3 H = hLen2 > 1e-10 ? halfVec * inversesqrt(hLen2) : N;
   float NdotL = dot(N, L);
   float wrappedDiff = clamp((NdotL + 0.14) / 1.14, 0.0, 1.0);
   float NdotV = max(dot(N, V), 0.001);
@@ -269,7 +275,7 @@ void main() {
   float heightBand = smoothstep(0.0, 9.6, vWorldPos.y);
   vec3 fogColor = mix(fogCloudMist, fogMidSlate, smoothstep(0.14, 0.94, heightBand));
 
-  vec3 viewDir = normalize(vWorldPos - uCameraPos);
+  vec3 viewDir = -V;
   float vd = max(dot(viewDir, L), 0.0);
   float sunScatter = vd * vd * vd;
   fogColor = mix(fogColor, fogHorizon, sunScatter * (1.0 - heightBand * 0.62) * 0.44);
