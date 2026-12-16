@@ -19,59 +19,87 @@ float hash21(vec2 p) {
   return fract(p.x * p.y);
 }
 
+float valueNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash21(i);
+  float b = hash21(i + vec2(1.0, 0.0));
+  float c = hash21(i + vec2(0.0, 1.0));
+  float d = hash21(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
 void main() {
   vec3 n = normalize(vWorldNormal);
-  vec3 sunDir = normalize(vec3(0.24, 0.94, -0.24));
+  vec3 sunDir = normalize(vec3(0.28, 0.92, -0.26));
 
   float scrollZ = vWorldPos.z - uTravelZ;
-  float skylightPhase = (scrollZ + vWorldPos.y * 0.44 + vWorldPos.x * 0.12) / uBaySpacing;
+  float skylightPhase = (scrollZ + vWorldPos.y * 0.46 + vWorldPos.x * 0.16) / uBaySpacing;
   float p = fract(skylightPhase);
-  float shaft = smoothstep(0.20, 0.29, p) * (1.0 - smoothstep(0.60, 0.71, p));
+  float shaft = smoothstep(0.24, 0.285, p) * (1.0 - smoothstep(0.56, 0.61, p));
 
+  // Crisp directional architectural face separation:
+  // Sunlit top & +X face pop bright, front +Z sits in sculpted mid-tone, -X shadow flank drops dark
   float sunDot = clamp(dot(n, sunDir), 0.0, 1.0);
-  float frontRim = clamp(dot(n, normalize(vec3(0.0, 0.25, 0.96))), 0.0, 1.0);
-  float sideShade = abs(n.x) * 0.24;
-  float lit = mix(0.20, 0.92, shaft * (0.42 + 0.58 * sunDot)) - sideShade;
+  float rightShade = clamp(-n.x, 0.0, 1.0) * 0.42;
+  float leftCatch = clamp(n.x, 0.0, 1.0) * 0.24;
+  float topCatch = clamp(n.y, 0.0, 1.0) * 0.32;
+  float frontRim = clamp(dot(n, normalize(vec3(0.0, 0.22, 0.97))), 0.0, 1.0);
 
-  // Cast concrete plaster micro-grain and grounded floor contact AO
-  float grain = (hash21(floor((vLocalPos.xy + vLocalPos.z) * 44.0)) - 0.5) * 0.022;
-  float baseAO = 1.0 - 0.42 * (1.0 - smoothstep(0.0, 1.8, vWorldPos.y));
+  float lit = mix(0.26, 0.96, shaft * (0.44 + 0.56 * sunDot)) + leftCatch + topCatch - rightShade;
 
-  // Architectural chamfer catchlights along vertical & crown edges
-  float bevelX = smoothstep(0.40, 0.49, abs(vLocalPos.x));
-  float bevelZ = smoothstep(0.40, 0.49, abs(vLocalPos.z));
-  float crownEdge = smoothstep(0.44, 0.495, vLocalPos.y);
-  float chamferSpec = bevelX * bevelZ * (0.045 + 0.075 * frontRim) + crownEdge * 0.05;
+  // Clean horizontal architectural formwork reveal seams every 1.8m in world height
+  float liftPhase = fract(vWorldPos.y / 1.8);
+  float seamLine = 1.0 - smoothstep(0.012, 0.036, abs(liftPhase - 0.5) * 1.8);
+  float seamLip = smoothstep(0.02, 0.05, (liftPhase - 0.5) * 1.8) * (1.0 - smoothstep(0.05, 0.11, (liftPhase - 0.5) * 1.8));
+  float wallMask = 1.0 - step(0.8, n.y);
 
-  // Crisp subtle face contrast so drifting monoliths read as solid architectural volumes against haze
-  vec3 col = mix(uColorShadow * 0.84, uColorMonolith, clamp(lit, 0.0, 1.0));
-  col = mix(uColorAO * 0.86, col, baseAO);
-  col += chamferSpec + grain;
+  // Smooth broad poured-concrete variation (no noisy vertical plaster streaks)
+  vec2 stoneUV = abs(n.x) > 0.5 ? vec2(vLocalPos.z * 2.2, vWorldPos.y * 0.42) : vec2(vLocalPos.x * 2.2, vWorldPos.y * 0.42);
+  float tonalDrift = (valueNoise(stoneUV) - 0.5) * 0.032;
 
-  // Near-miss razor-sharp crimson edge-flash sweeping vertically up the grazed bevel
+  // Deep grounded floor contact AO right at y = 0
+  float baseAO = 1.0 - 0.52 * (1.0 - smoothstep(0.0, 1.5, vWorldPos.y));
+
+  // Crisp architectural bevel catchlights along vertical 45° chamfers and top crown
+  float isChamfer = smoothstep(0.25, 0.65, abs(n.x)) * smoothstep(0.25, 0.65, abs(n.z));
+  float crownEdge = smoothstep(0.475, 0.498, vLocalPos.y);
+  float chamferSpec = isChamfer * (0.06 + 0.10 * frontRim * (0.5 + 0.5 * shaft)) + crownEdge * 0.075;
+
+  vec3 col = mix(uColorShadow, uColorMonolith, clamp(lit, 0.0, 1.0));
+  col = mix(uColorAO, col, baseAO);
+  col -= seamLine * wallMask * 0.068;
+  col += seamLip * wallMask * 0.022;
+  col += chamferSpec + tonalDrift;
+
+  // Signature razor-sharp crimson near-miss edge-flash sweeping up the grazed architectural bevel
   if (vFlash > 0.002) {
     float edgeMask = 0.0;
     if (vFlashEdge > 0.5) {
-      edgeMask = smoothstep(0.28, 0.48, vLocalPos.x);
+      edgeMask = smoothstep(0.26, 0.46, vLocalPos.x);
     } else if (vFlashEdge < -0.5) {
-      edgeMask = smoothstep(0.28, 0.48, -vLocalPos.x);
+      edgeMask = smoothstep(0.26, 0.46, -vLocalPos.x);
     } else {
       edgeMask = smoothstep(0.36, 0.49, vLocalPos.y);
     }
 
-    float frontBias = smoothstep(-0.35, 0.48, vLocalPos.z);
+    float frontBias = smoothstep(-0.25, 0.46, vLocalPos.z);
     float yNorm = clamp(vLocalPos.y + 0.5, 0.0, 1.0);
-    float sweepBand = exp(-pow((yNorm - vFlashProgress * 1.15) * 4.2, 2.0));
-    float fullSeam = smoothstep(0.40, 0.495, abs(vLocalPos.x)) * (0.4 + 0.6 * frontBias);
+    float sweepBand = exp(-pow((yNorm - vFlashProgress * 1.15) * 3.6, 2.0));
+    float seamBeam = smoothstep(0.36, 0.49, abs(vLocalPos.x)) * (0.45 + 0.55 * frontBias);
 
-    float intensity = vFlash * clamp(edgeMask * (0.55 + 0.9 * sweepBand) * (0.55 + 0.45 * frontBias) + fullSeam * 0.65, 0.0, 1.4);
-    vec3 flashCol = mix(uColorCrimson, vec3(1.0, 0.42, 0.36), clamp(sweepBand * vFlash * 0.65, 0.0, 0.7));
+    float intensity = vFlash * clamp(
+      edgeMask * (0.72 + 1.05 * sweepBand) * (0.62 + 0.38 * frontBias) + seamBeam * 0.78,
+      0.0,
+      1.45
+    );
+    vec3 flashCol = mix(uColorCrimson, vec3(1.0, 0.44, 0.36), clamp(sweepBand * vFlash * 0.68, 0.0, 0.72));
     col = mix(col, flashCol, clamp(intensity, 0.0, 1.0));
   }
 
-  // Match canyon pearlescent daylight fog
   float depth = max(0.0, -vWorldPos.z + 4.0);
-  float fogFactor = smoothstep(68.0, 255.0, depth);
+  float fogFactor = smoothstep(74.0, 260.0, depth);
   col = mix(col, uColorHaze, fogFactor * fogFactor);
 
   gl_FragColor = vec4(col, 1.0);

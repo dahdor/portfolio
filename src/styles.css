@@ -12,7 +12,7 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --pad-x: clamp(18px, 3.2vw, 40px);
-  --pad-y: clamp(16px, 2.8vh, 32px);
+  --pad-y: clamp(18px, 3.6vh, 34px);
 }
 
 *,
@@ -83,6 +83,7 @@ body {
 .hud-tl {
   top: calc(var(--pad-y) + env(safe-area-inset-top));
   left: calc(var(--pad-x) + env(safe-area-inset-left));
+  text-shadow: 0 1px 8px rgba(234, 232, 226, 0.58);
 }
 
 .hud-tr {
@@ -93,11 +94,13 @@ body {
   flex-direction: column;
   align-items: flex-end;
   gap: 7px;
+  text-shadow: 0 1px 8px rgba(234, 232, 226, 0.58);
 }
 
 .hud-bl {
   bottom: calc(var(--pad-y) + env(safe-area-inset-bottom));
   left: calc(var(--pad-x) + env(safe-area-inset-left));
+  text-shadow: 0 1px 8px rgba(234, 232, 226, 0.55);
 }
 
 .hud-br {
@@ -155,17 +158,22 @@ body {
   display: inline-block;
   min-width: 3ch;
   text-align: right;
+  transition: color 140ms ease;
+}
+
+.telemetry-speed [data-speed].is-boost-speed {
+  color: var(--crimson);
 }
 
 .telemetry-unit {
   font-weight: 400;
   color: var(--graphite);
-  opacity: 0.78;
+  opacity: 0.82;
 }
 
 .telemetry-sep {
   color: var(--graphite);
-  opacity: 0.42;
+  opacity: 0.52;
 }
 
 .telemetry-clearances {
@@ -212,7 +220,7 @@ body {
 }
 
 .mode-label {
-  color: rgba(42, 43, 47, 0.42);
+  color: rgba(34, 35, 39, 0.56);
   font-weight: 400;
   transition: color 160ms ease;
 }
@@ -223,7 +231,7 @@ body {
 }
 
 .mode-slash {
-  color: rgba(42, 43, 47, 0.34);
+  color: rgba(34, 35, 39, 0.48);
 }
 
 .sound-toggle [data-sound-state] {
@@ -231,7 +239,7 @@ body {
   min-width: 3ch;
   text-align: left;
   font-weight: 500;
-  color: rgba(42, 43, 47, 0.56);
+  color: rgba(34, 35, 39, 0.62);
   transition: color 160ms ease;
 }
 
@@ -350,7 +358,7 @@ body {
 }
 
 .cue-desktop.is-dimmed {
-  opacity: 0.24;
+  opacity: 0;
 }
 
 .cue-mobile {
@@ -484,20 +492,33 @@ body {
 
   .links-group {
     flex-wrap: wrap;
-    row-gap: 4px;
-    column-gap: 14px;
-    max-width: calc(100vw - 176px);
+    row-gap: 2px;
+    column-gap: 16px;
+    max-width: calc(100vw - 156px);
+  }
+
+  .link-github {
+    order: 1;
+  }
+
+  .link-cv {
+    order: 2;
+  }
+
+  .email-link {
+    order: 3;
+    flex-basis: 100%;
   }
 
   .hud-link {
     font-size: 10.5px;
-    min-height: 36px;
-    margin-top: -5px;
-    margin-bottom: -5px;
+    min-height: 32px;
+    margin-top: -4px;
+    margin-bottom: -4px;
   }
 
   .hud-link::after {
-    bottom: 7px;
+    bottom: 6px;
   }
 }
 

@@ -27,6 +27,7 @@ export class InputManager {
   private mouseBoostHeld = false;
   private keyBoostHeld = false;
   private pillBoostHeld = false;
+  private pillPointerId: number | null = null;
   private touchHoldBoost = false;
 
   private activeTouchId: number | null = null;
@@ -178,6 +179,7 @@ export class InputManager {
         this.mouseBoostHeld = false;
         this.keyBoostHeld = false;
         this.pillBoostHeld = false;
+        this.pillPointerId = null;
         this.touchHoldBoost = false;
         this.clearTouchHoldTimer();
         this.activeTouches.clear();
@@ -346,35 +348,47 @@ export class InputManager {
     this.canvas.addEventListener('touchend', endCanvasTouches, { passive: true, signal: this.ac.signal });
     this.canvas.addEventListener('touchcancel', endCanvasTouches, { passive: true, signal: this.ac.signal });
 
-    // Dedicated mobile Boost pill (independent pointer/touch so user can steer + boost concurrently)
+    // Dedicated mobile Boost pill unified on Pointer Events + pointer capture
     if (this.boostPill) {
-      const startPill = (e: Event): void => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.pillBoostHeld = true;
-        this.updateBoostState();
-      };
-      const endPill = (e: Event): void => {
-        e.preventDefault();
-        this.pillBoostHeld = false;
-        this.updateBoostState();
+      const pill = this.boostPill;
+
+      const releasePill = (e: PointerEvent): void => {
+        if (this.pillPointerId !== null && e.pointerId !== this.pillPointerId) return;
+        if (pill.hasPointerCapture(e.pointerId)) {
+          try {
+            pill.releasePointerCapture(e.pointerId);
+          } catch {
+            // Pointer capture already released by browser
+          }
+        }
+        this.pillPointerId = null;
+        if (this.pillBoostHeld) {
+          this.pillBoostHeld = false;
+          this.updateBoostState();
+        }
       };
 
-      this.boostPill.addEventListener('touchstart', startPill, { passive: false, signal: this.ac.signal });
-      this.boostPill.addEventListener('touchend', endPill, { passive: false, signal: this.ac.signal });
-      this.boostPill.addEventListener('touchcancel', endPill, { passive: false, signal: this.ac.signal });
-      this.boostPill.addEventListener('pointerdown', (e: PointerEvent) => {
-        if (e.pointerType === 'touch') return;
-        startPill(e);
-      }, opts);
-      this.boostPill.addEventListener('pointerup', (e: PointerEvent) => {
-        if (e.pointerType === 'touch') return;
-        endPill(e);
-      }, opts);
-      this.boostPill.addEventListener('pointerleave', (e: PointerEvent) => {
-        if (e.pointerType === 'touch') return;
-        if (this.pillBoostHeld) endPill(e);
-      }, opts);
+      pill.addEventListener(
+        'pointerdown',
+        (e: PointerEvent) => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this.pillPointerId = e.pointerId;
+          try {
+            pill.setPointerCapture(e.pointerId);
+          } catch {
+            // Synthetic pointer events may not support capture
+          }
+          this.pillBoostHeld = true;
+          this.updateBoostState();
+        },
+        opts
+      );
+
+      pill.addEventListener('pointerup', releasePill, opts);
+      pill.addEventListener('pointercancel', releasePill, opts);
+      pill.addEventListener('lostpointercapture', releasePill, opts);
     }
   }
 

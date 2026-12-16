@@ -23,6 +23,7 @@ export class HudController {
   private readonly liveStatusEl: HTMLElement | null;
 
   private lastSpeed = -1;
+  private lastSpeedBoost = false;
   private clearances = 0;
   private lastBoostDot = false;
   private desktopCueDimmed = false;
@@ -134,6 +135,12 @@ export class HudController {
     if (rounded !== this.lastSpeed && this.speedEl) {
       this.lastSpeed = rounded;
       this.speedEl.textContent = String(rounded);
+    }
+
+    const highSpeed = rounded > 340;
+    if (highSpeed !== this.lastSpeedBoost && this.speedEl) {
+      this.lastSpeedBoost = highSpeed;
+      this.speedEl.classList.toggle('is-boost-speed', highSpeed);
     }
 
     const boostActive = boostFactor > 0.25;

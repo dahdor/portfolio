@@ -9,36 +9,36 @@ export function createStudioEnvironment(renderer: THREE.WebGLRenderer): THREE.Te
   const ctx = canvas.getContext('2d');
 
   if (ctx) {
-    // Architectural daylight concrete gallery gradient (zenith sky -> horizon haze -> floor bounce)
+    // High-contrast architectural studio dome so obsidian carbon stays dark while bevels flash white
     const bg = ctx.createLinearGradient(0, 0, 0, height);
-    bg.addColorStop(0.0, '#F6F4EE');
-    bg.addColorStop(0.35, '#EAE8E2');
-    bg.addColorStop(0.54, '#D6D3CB');
-    bg.addColorStop(0.75, '#BFB9AE');
-    bg.addColorStop(1.0, '#A59F94');
+    bg.addColorStop(0.0, '#6E6B64');
+    bg.addColorStop(0.28, '#46443F');
+    bg.addColorStop(0.52, '#353431');
+    bg.addColorStop(0.76, '#504D46');
+    bg.addColorStop(1.0, '#2A2926');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
 
-    // High-contrast overhead brutalist skylight softbox strips for crisp carbon chamfer catchlights
+    // Razor-sharp overhead skylight softbox slits for metallic titanium & carbon chamfer glints
     ctx.fillStyle = '#FFFFFF';
     for (let i = 0; i < 6; i++) {
-      const x = i * 44 + 8;
-      ctx.fillRect(x, 6, 22, 34);
+      const x = i * 42 + 6;
+      ctx.fillRect(x, 4, 18, 30);
     }
 
-    // Dark louver ribs between skylight openings to create specular edge contrast during banking
-    ctx.fillStyle = '#8F8A80';
+    // Deep concrete louver shadow bands between skylight slits
+    ctx.fillStyle = '#18181A';
     for (let i = 0; i < 6; i++) {
-      const x = i * 44 + 32;
-      ctx.fillRect(x, 4, 10, 28);
+      const x = i * 42 + 26;
+      ctx.fillRect(x, 2, 14, 34);
     }
 
-    // Subtle lateral gallery bounce panels
-    const sideGrad = ctx.createLinearGradient(0, 44, 0, 74);
-    sideGrad.addColorStop(0, 'rgba(255, 253, 248, 0.55)');
-    sideGrad.addColorStop(1, 'rgba(227, 225, 219, 0.0)');
+    // Narrow horizon architectural key strip
+    const sideGrad = ctx.createLinearGradient(0, 50, 0, 68);
+    sideGrad.addColorStop(0, 'rgba(248, 246, 240, 0.55)');
+    sideGrad.addColorStop(1, 'rgba(72, 70, 65, 0.0)');
     ctx.fillStyle = sideGrad;
-    ctx.fillRect(0, 44, width, 30);
+    ctx.fillRect(0, 50, width, 18);
   }
 
   const equirect = new THREE.CanvasTexture(canvas);

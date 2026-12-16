@@ -61,7 +61,6 @@ export class FlightPhysics {
     this.handoffT = 0;
 
     if (next === 'steer') {
-      // Seed keyboard/relative touch target from live craft position so handoff has zero snap
       const normX = THREE.MathUtils.clamp(this.pos.x / this.maxX, -1, 1);
       const midY = (this.minY + this.maxY) * 0.5;
       const spanY = (this.maxY - this.minY) * 0.5;
@@ -85,7 +84,7 @@ export class FlightPhysics {
       this.vel.y += interaction.deflectPushY;
       if (interaction.clampX !== null) {
         this.pos.x = THREE.MathUtils.clamp(
-          THREE.MathUtils.lerp(this.pos.x, interaction.clampX, 0.72),
+          THREE.MathUtils.lerp(this.pos.x, interaction.clampX, 0.94),
           this.minX,
           this.maxX
         );
@@ -104,7 +103,6 @@ export class FlightPhysics {
     const dt = Math.min(rawDt, 0.05);
     const nowMs = performance.now();
 
-    // Auto-resume Autopilot after 18s of idle inactivity so unattended viewport remains kinetic
     if (
       this.mode === 'steer' &&
       !input.isBoosting &&
@@ -115,7 +113,6 @@ export class FlightPhysics {
       }
     }
 
-    // Boost ramp (suppressed gently under prefers-reduced-motion)
     const boostGoal = !this.reducedMotion && input.isBoosting ? 1.0 : 0.0;
     const boostTau = boostGoal > this.boostFactor ? 0.14 : 0.28;
     const boostAlpha = 1 - Math.exp(-dt / boostTau);
@@ -123,11 +120,9 @@ export class FlightPhysics {
     this.boostFactor += (boostGoal - this.boostFactor) * boostAlpha;
     const boostDerivative = dt > 0 ? (this.boostFactor - this.prevBoost) / dt : 0;
 
-    // Decay graze micro-impulse and elastic deflection speed dip
-    this.grazePulse = Math.max(0, this.grazePulse - dt * (this.reducedMotion ? 0.85 : 2.1));
+    this.grazePulse = Math.max(0, this.grazePulse - dt * (this.reducedMotion ? 0.85 : 2.0));
     this.deflectionDip = Math.max(0, this.deflectionDip - dt / 0.38);
 
-    // Compute desired target coordinate from Autopilot or Manual Steer
     let desiredX: number;
     let desiredY: number;
 
@@ -151,7 +146,6 @@ export class FlightPhysics {
       desiredY = midY + input.targetNormY * spanY;
     }
 
-    // Seamless cubic-out handoff blend over 260ms
     if (this.handoffT < 1) {
       this.handoffT = Math.min(1, this.handoffT + dt / HANDOFF_DURATION);
       const ease = 1 - Math.pow(1 - this.handoffT, 3);
@@ -162,7 +156,6 @@ export class FlightPhysics {
       this.target.y = desiredY;
     }
 
-    // Critically-damped spring integration + subtle lateral "current" pull toward x = 0
     const currentAccelX = -this.pos.x * 0.42;
     const stiffScale = this.reducedMotion ? 0.45 : 1.0;
     const dampScale = this.reducedMotion ? 0.85 : 1.0;
@@ -175,7 +168,6 @@ export class FlightPhysics {
     this.pos.x += this.vel.x * dt;
     this.pos.y += this.vel.y * dt;
 
-    // Soft corridor boundary clamp
     if (this.pos.x < this.minX) {
       this.pos.x = this.minX;
       if (this.vel.x < 0) this.vel.x *= -0.2;
@@ -192,7 +184,6 @@ export class FlightPhysics {
       if (this.vel.y > 0) this.vel.y *= -0.2;
     }
 
-    // Aerodynamic attitude coupling (smooth bank, pitch, yaw)
     const targetRoll = THREE.MathUtils.clamp(
       -this.vel.x * 0.068 - (this.target.x - this.pos.x) * 0.042,
       -0.78,
@@ -210,13 +201,11 @@ export class FlightPhysics {
     this.pitch += (targetPitch - this.pitch) * attAlpha;
     this.yaw += (targetYaw - this.yaw) * attAlpha;
 
-    // Forward speed + deflection recovery + reduced-motion serene cruise
     const baseForward = THREE.MathUtils.lerp(CRUISE_SPEED, BOOST_SPEED, this.boostFactor);
     const dipMul = 1.0 - this.deflectionDip * 0.16;
     const motionScale = this.reducedMotion ? 0.16 : 1.0;
     this.worldSpeed = baseForward * dipMul * motionScale;
 
-    // Map physics velocity cleanly to motorsport telemetry KM/H (~248 cruise, ~392+ boost, ~38 reduced)
     const speedMetric = this.worldSpeed * 5.2 + Math.abs(this.vel.x) * 1.45;
     const targetKmh = this.reducedMotion
       ? Math.max(32, speedMetric)
@@ -229,43 +218,43 @@ export class FlightPhysics {
     monoliths: readonly MonolithState[]
   ): { x: number; y: number } {
     const tempo = this.reducedMotion ? 0.28 : 1.0;
-    const lateralAmp = Math.min(3.8, this.maxX * 0.68);
-    let tx = Math.sin(time * 0.42 * tempo) * lateralAmp;
-    let ty = 2.95 + Math.cos(time * 0.31 * tempo) * 1.1;
+    const lateralAmp = Math.min(2.8, this.maxX * 0.56);
+    let tx = Math.sin(time * 0.48 * tempo) * lateralAmp;
+    let ty = 2.85 + Math.cos(time * 0.34 * tempo) * 0.95;
 
-    // Potential-field lookahead solver avoiding monoliths while trimming graceful near-miss margins
+    // Precision motorsport lookahead: threads safely past monoliths at ~1.7-2.1m clearance inside graze corridor
     let repelX = 0;
     let repelY = 0;
 
     for (let i = 0; i < monoliths.length; i++) {
       const m = monoliths[i];
-      if (m.z < -74 || m.z > 1.8) continue;
+      if (m.z < -66 || m.z > 1.2) continue;
 
       const hw = m.w * 0.5;
       const dx = this.pos.x - m.x;
-      const safeDist = hw + 2.05;
       const absDx = Math.abs(dx);
+      const safeDist = hw + 1.68;
+      const influence = safeDist + 1.15;
 
-      if (absDx < safeDist + 1.8 && this.pos.y < m.h + 1.1) {
-        const zWeight = THREE.MathUtils.smoothstep(m.z, -74, -12);
-        const proximity = Math.max(0, 1 - absDx / (safeDist + 1.8));
+      if (absDx < influence && this.pos.y < m.h + 1.0) {
+        const zWeight = THREE.MathUtils.smoothstep(m.z, -66, -10);
+        const proximity = Math.max(0, 1 - absDx / influence);
         const pushDir =
-          Math.abs(dx) < 0.25
+          Math.abs(dx) < 0.22
             ? m.x >= 0
               ? -1
               : 1
             : Math.sign(dx);
 
-        // Trim tightly enough around monoliths to gracefully trigger occasional organic near-misses
-        repelX += pushDir * proximity * proximity * zWeight * 7.8;
+        repelX += pushDir * proximity * proximity * zWeight * 5.4;
 
-        if (m.h < 5.0 && absDx < hw + 1.4) {
-          repelY += proximity * zWeight * 2.4;
+        if (m.h < 4.8 && absDx < hw + 1.35) {
+          repelY += proximity * zWeight * 2.2;
         }
       }
     }
 
-    tx = THREE.MathUtils.clamp(tx + repelX, this.minX * 0.88, this.maxX * 0.88);
+    tx = THREE.MathUtils.clamp(tx + repelX, this.minX * 0.85, this.maxX * 0.85);
     ty = THREE.MathUtils.clamp(ty + repelY, this.minY + 0.35, this.maxY - 0.5);
     return { x: tx, y: ty };
   }

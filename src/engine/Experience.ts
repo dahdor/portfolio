@@ -101,23 +101,21 @@ export class Experience {
     this.camera = new THREE.PerspectiveCamera(48, 1, 0.25, 340);
     this.camera.position.copy(this.camPos);
 
-    // Localized craft studio lighting + procedural PMREM softbox reflections
     this.studioEnv = createStudioEnvironment(this.renderer);
     this.scene.environment = this.studioEnv;
 
-    const keyLight = new THREE.DirectionalLight('#FFFDF7', 1.85);
-    keyLight.position.set(6, 23.5, -6);
+    const keyLight = new THREE.DirectionalLight('#FFFDF7', 1.65);
+    keyLight.position.set(7, 23.5, -5);
     this.scene.add(keyLight);
 
-    const hemiLight = new THREE.HemisphereLight('#F5F3ED', '#B8B3A8', 1.15);
+    const hemiLight = new THREE.HemisphereLight('#F2EFE9', '#6B665D', 0.56);
     this.scene.add(hemiLight);
 
-    // World architecture & actors (strictly <= 10 draw calls total)
     this.canyon = new CanyonSystem();
     this.scene.add(this.canyon.group);
 
     this.monoliths = new MonolithField();
-    this.scene.add(this.monoliths.mesh);
+    this.scene.add(this.monoliths.group);
 
     this.craft = new CraftMesh();
     this.scene.add(this.craft.group);
@@ -153,6 +151,9 @@ export class Experience {
     this.hud.setMode(this.physics.mode);
     this.hud.setSoundEnabled(this.audio.enabled);
 
+    // Render one synchronous initial frame before first paint to eliminate any opening blank beige flash
+    this.stepAndRender(1 / 60);
+
     this.lastTimeMs = performance.now();
     this.rafId = window.requestAnimationFrame(this.tick);
   }
@@ -171,6 +172,7 @@ export class Experience {
         magFilter: THREE.LinearFilter,
         depthBuffer: true,
         stencilBuffer: false,
+        samples: this.renderer.capabilities.isWebGL2 ? 4 : 0,
       }
     );
 
@@ -289,33 +291,9 @@ export class Experience {
     }
   }
 
-  private readonly tick = (nowMs: number): void => {
-    if (this.isDisposed) return;
-    this.rafId = window.requestAnimationFrame(this.tick);
-
-    const rawDt = Math.max(0.001, (nowMs - this.lastTimeMs) * 0.001);
-    this.lastTimeMs = nowMs;
-
-    if (document.hidden) return;
-
-    const dt = Math.min(rawDt, 0.05);
+  private stepAndRender(dt: number): void {
     this.elapsed += dt;
 
-    // Adaptive FPS watchdog for Tier 1 -> Tier 2 seamless downshift
-    if (!this.isTier2 && rawDt < 0.2) {
-      const instFps = 1 / rawDt;
-      this.smoothFps += (instFps - this.smoothFps) * 0.08;
-      if (this.smoothFps < 52) {
-        this.lowFpsAccum += dt;
-        if (this.lowFpsAccum >= 2.0) {
-          this.downgradeToTier2();
-        }
-      } else {
-        this.lowFpsAccum = Math.max(0, this.lowFpsAccum - dt * 0.5);
-      }
-    }
-
-    // 1. Flight physics & autopilot
     this.physics.update(dt, this.elapsed, this.monoliths.monoliths, this.input, (mode) => {
       this.hud.setMode(mode);
     });
@@ -323,12 +301,12 @@ export class Experience {
     const speed = this.physics.worldSpeed;
     this.travelZ = (this.travelZ + speed * dt) % TUNNEL_LOOP_LENGTH;
 
-    // 2. Monolith current, near-miss grazes & elastic deflections
     const interaction = this.monoliths.update(
       dt,
       speed,
       this.travelZ,
       this.physics.pos,
+      this.physics.roll,
       this.reducedMotion
     );
 
@@ -341,7 +319,6 @@ export class Experience {
     }
     this.physics.applyMonolithInteraction(interaction);
 
-    // 3. Update craft transform & afterburner shader
     this.craft.group.position.copy(this.physics.pos);
     this.craft.group.rotation.set(
       this.physics.pitch,
@@ -352,7 +329,6 @@ export class Experience {
     this.craft.group.updateMatrixWorld();
     this.craft.update(this.elapsed, this.physics.boostFactor, this.physics.grazePulse);
 
-    // 4. Update crimson slipstream ribbon & wingtip micro-vortices
     this.nozzleWorld.copy(this.craft.nozzleLocalOffset).applyMatrix4(this.craft.group.matrixWorld);
     this.leftTipWorld.copy(this.craft.leftTipLocalOffset).applyMatrix4(this.craft.group.matrixWorld);
     this.rightTipWorld.copy(this.craft.rightTipLocalOffset).applyMatrix4(this.craft.group.matrixWorld);
@@ -370,7 +346,6 @@ export class Experience {
       this.physics.grazePulse
     );
 
-    // 5. Update brutalist concrete canyon & peripheral speed filaments
     this.canyon.update(
       dt,
       speed,
@@ -381,7 +356,6 @@ export class Experience {
     );
     this.filaments.update(dt, speed, this.physics.boostFactor, this.reducedMotion);
 
-    // 6. Chase camera choreography (responsive portrait/desktop FOV, banking follow, boost tremor)
     const isPortrait = this.camera.aspect < 1.0;
     const camLerp = 1 - Math.exp(-6.5 * dt);
     const goalCamX = this.physics.pos.x * 0.48;
@@ -402,7 +376,6 @@ export class Experience {
 
     this.camera.position.set(this.camPos.x + tremorX, this.camPos.y + tremorY, this.camPos.z);
 
-    // Slight downward look bias in portrait mode keeps craft elevated above thumb drag zone
     const portraitLookBias = isPortrait ? -0.55 : -0.15;
     this.lookTarget.set(
       this.physics.pos.x * 0.56,
@@ -411,7 +384,6 @@ export class Experience {
     );
     this.camera.lookAt(this.lookTarget);
 
-    // Subtle 14% banking horizon tilt
     this.rollQuat.setFromAxisAngle(this.rollAxis, this.physics.roll * 0.14);
     this.camera.quaternion.multiply(this.rollQuat);
 
@@ -427,7 +399,6 @@ export class Experience {
       this.camera.updateProjectionMatrix();
     }
 
-    // 7. Render (Tier 1 single-pass postFX or Tier 2 direct framebuffer)
     if (!this.isTier2 && this.postTarget && this.postScene && this.postCamera && this.postMaterial) {
       this.renderer.toneMapping = THREE.NoToneMapping;
       this.renderer.setRenderTarget(this.postTarget);
@@ -443,7 +414,6 @@ export class Experience {
       this.renderer.render(this.scene, this.camera);
     }
 
-    // 8. Sync HUD telemetry & procedural audio
     this.hud.updateFrame(
       this.physics.displayKmh,
       this.physics.boostFactor,
@@ -451,6 +421,33 @@ export class Experience {
       this.input.hasBoosted
     );
     this.audio.update(this.physics.boostFactor, speed);
+  }
+
+  private readonly tick = (nowMs: number): void => {
+    if (this.isDisposed) return;
+    this.rafId = window.requestAnimationFrame(this.tick);
+
+    const rawDt = Math.max(0.001, (nowMs - this.lastTimeMs) * 0.001);
+    this.lastTimeMs = nowMs;
+
+    if (document.hidden) return;
+
+    const dt = Math.min(rawDt, 0.05);
+
+    if (!this.isTier2 && rawDt < 0.2) {
+      const instFps = 1 / rawDt;
+      this.smoothFps += (instFps - this.smoothFps) * 0.08;
+      if (this.smoothFps < 52) {
+        this.lowFpsAccum += dt;
+        if (this.lowFpsAccum >= 2.0) {
+          this.downgradeToTier2();
+        }
+      } else {
+        this.lowFpsAccum = Math.max(0, this.lowFpsAccum - dt * 0.5);
+      }
+    }
+
+    this.stepAndRender(dt);
   };
 
   public dispose(): void {
