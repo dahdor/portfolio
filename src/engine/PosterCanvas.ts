@@ -54,7 +54,7 @@ export class PosterCanvas {
 
     const isMobile = safeW < 640;
     const rawFontSize = isMobile
-      ? Math.max(66, Math.min(safeW * 0.22, 150))
+      ? Math.max(66, Math.min(safeW * 0.232, 150))
       : Math.max(132, Math.min(safeW * 0.215, 320));
     const fontSize = Math.min(rawFontSize, safeH * 0.44);
 
@@ -85,7 +85,7 @@ export class PosterCanvas {
     ctx.stroke();
 
     // Single razor-sharp 5px archival crimson registration datum pip clearly above dahdor & glass crown
-    const pipY = Math.max(safeH * 0.16, cy - Math.max(fontSize * 0.78, isMobile ? 136 : 215));
+    const pipY = Math.max(safeH * 0.135, cy - Math.max(fontSize * 0.96, isMobile ? 168 : 265));
     ctx.fillStyle = OPTIC_CRIMSON;
     ctx.beginPath();
     ctx.arc(cx, pipY, 2.5, 0, Math.PI * 2);

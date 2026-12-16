@@ -66,7 +66,13 @@ export function CornerChrome({
         aria-label="Based in Caracas, Venezuela"
       >
         <span className="chrome-dot" aria-hidden="true" />
-        <span>CARACAS · VE</span>
+        <span className="chrome-loc">
+          <span>CARACAS</span>
+          <span className="chrome-sep-inline" aria-hidden="true">
+            ·
+          </span>
+          <span>VE</span>
+        </span>
       </div>
 
       <div className="chrome-anchor chrome-top-right">
@@ -76,7 +82,10 @@ export function CornerChrome({
           aria-pressed={soundOn}
           onClick={onToggleSound}
         >
-          <span>SOUND ·</span>
+          <span>SOUND</span>
+          <span className="chrome-sep-inline" aria-hidden="true">
+            ·
+          </span>
           <span className="chrome-sound-state">{soundOn ? 'ON' : 'OFF'}</span>
         </button>
       </div>

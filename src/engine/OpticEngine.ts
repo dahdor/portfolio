@@ -141,7 +141,8 @@ export class OpticEngine {
     });
     this.posterRT.texture.colorSpace = THREE.NoColorSpace;
 
-    this.backFaceRT = new THREE.WebGLRenderTarget(512, 512, {
+    const backSize = this.isMobileDevice ? 512 : 1024;
+    this.backFaceRT = new THREE.WebGLRenderTarget(backSize, backSize, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
@@ -455,9 +456,9 @@ export class OpticEngine {
     this.renderer.setRenderTarget(this.posterRT);
     this.renderer.render(this.paperScene, this.quadCamera);
 
-    // Pass 2: Glass BackSide exit normals + linear thickness -> backFaceRT (512x512)
+    // Clear blue channel near lens center plane depth (~8.16) so grazing bilinear reads avoid depth spikes
     this.renderer.setRenderTarget(this.backFaceRT);
-    this.renderer.setClearColor(0x8080ff, 0);
+    this.renderer.setClearColor(0x808084, 0);
     this.renderer.clear(true, true, false);
     this.renderer.render(this.lensBackScene, this.camera);
 

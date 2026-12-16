@@ -104,6 +104,16 @@ body,
   flex-shrink: 0;
 }
 
+.chrome-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+}
+
+.chrome-sep-inline {
+  opacity: 0.72;
+}
+
 .chrome-top-right {
   top: calc(var(--edge-pad) + env(safe-area-inset-top, 0px));
   right: calc(var(--edge-pad) + env(safe-area-inset-right, 0px));
@@ -134,8 +144,7 @@ body,
 }
 
 .chrome-sep {
-  color: var(--ink-muted);
-  opacity: 0.6;
+  color: rgba(11, 11, 13, 0.42);
   user-select: none;
   -webkit-user-select: none;
 }
@@ -168,7 +177,11 @@ body,
 .chrome-control::before {
   content: '';
   position: absolute;
-  inset: -14px -10px;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100% + 16px, 44px);
+  height: max(100% + 24px, 44px);
   min-width: 44px;
   min-height: 44px;
 }
@@ -212,6 +225,10 @@ body,
 
 .chrome-email-copied {
   grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   text-transform: uppercase;
   letter-spacing: 0.14em;
   color: var(--optic-crimson);
@@ -249,8 +266,10 @@ body,
   }
 
   .chrome-bottom-left {
+    left: calc(var(--edge-pad) + env(safe-area-inset-left, 0px));
     right: calc(var(--edge-pad) + env(safe-area-inset-right, 0px));
-    max-width: calc(100vw - 2 * var(--edge-pad));
+    justify-content: center;
+    max-width: none;
     row-gap: 0.72em;
   }
 }
@@ -318,7 +337,7 @@ body,
   font-family: var(--font-display);
   font-weight: 700;
   font-variation-settings: 'opsz' 40;
-  font-size: clamp(66px, 21.5vw, 320px);
+  font-size: clamp(66px, 23.2vw, 150px);
   line-height: 0.92;
   letter-spacing: -0.052em;
   color: var(--ink-carbon);

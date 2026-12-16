@@ -78,7 +78,7 @@ export class LensPhysics {
   private inviteTarget = new THREE.Vector2(0, 0);
   private inviteElapsed = 0;
   private pressTarget = 0;
-  private orbitPhase = 0;
+  private orbitPhase = 0.65;
 
   onRicochet?: (event: RicochetEvent) => void;
 
@@ -88,7 +88,7 @@ export class LensPhysics {
     this.isFinePointer = isFinePointer;
 
     if (aspect < 0.85) {
-      this.baseScale = clamp(worldW * 0.245, 0.5, 0.72);
+      this.baseScale = clamp(worldW * 0.178, 0.38, 0.5);
     } else {
       this.baseScale = clamp(worldW * 0.145, 0.92, 1.24);
     }
@@ -98,8 +98,8 @@ export class LensPhysics {
     const chromePadX = worldW * (aspect < 0.85 ? 0.05 : 0.055);
     const chromePadY = worldH * (aspect < 0.85 ? 0.145 : 0.115);
 
-    this.boundX = Math.max(0.22, worldW * 0.5 - halfLensX * 0.74 - chromePadX);
-    this.boundY = Math.max(0.25, worldH * 0.5 - halfLensY * 0.74 - chromePadY);
+    this.boundX = Math.max(0.22, worldW * 0.5 - halfLensX * 1.06 - chromePadX * 0.6);
+    this.boundY = Math.max(0.25, worldH * 0.5 - halfLensY * 1.08 - chromePadY * 0.75);
 
     this.pos.x = clamp(this.pos.x, -this.boundX, this.boundX);
     this.pos.y = clamp(this.pos.y, -this.boundY, this.boundY);
@@ -113,8 +113,8 @@ export class LensPhysics {
     if (this.reducedMotion) {
       return [0, 0];
     }
-    let ox = this.worldW * 0.16 * Math.sin(time * 0.29);
-    let oy = this.worldH * 0.055 * Math.sin(time * 0.58);
+    let ox = this.worldW * 0.17 * Math.sin(time * 0.42);
+    let oy = this.worldH * 0.058 * Math.sin(time * 0.84);
 
     if (this.isFinePointer && this.pointerActive) {
       ox += (clamp(this.pointerWorld.x, -this.boundX, this.boundX) - ox) * 0.22;

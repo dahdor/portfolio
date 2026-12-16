@@ -12,30 +12,32 @@ varying vec3 vViewNormal;
 varying vec3 vLocalPos;
 varying float vRippleSlope;
 
-vec3 sampleStudioEnv(vec3 R) {
-  vec3 floorBounce = vec3(0.96, 0.945, 0.91);
-  vec3 studioMid   = vec3(0.84, 0.83, 0.81);
+vec3 sampleStudioEnv(vec3 R, float NdotV) {
+  vec3 floorBounce = vec3(0.985, 0.975, 0.95);
+  vec3 studioMid   = vec3(0.95, 0.94, 0.92);
   vec3 col = mix(floorBounce, studioMid, smoothstep(-0.3, 0.45, R.y));
 
-  // Primary overhead rectangular gallery softbox (slightly upper-left)
-  vec2 boxUv = vec2(R.x + 0.24, R.y - 0.62);
-  float softbox = smoothstep(0.42, 0.16, max(abs(boxUv.x) * 0.85, abs(boxUv.y) * 1.35))
-                * smoothstep(-0.2, 0.6, R.z);
-  col += vec3(1.15, 1.12, 1.06) * softbox;
+  vec2 boxUv = vec2(R.x + 0.24, R.y - 0.58);
+  float boxDist = max(abs(boxUv.x) * 0.95, abs(boxUv.y) * 1.55);
+  float softbox = smoothstep(0.32, 0.22, boxDist) * smoothstep(-0.15, 0.55, R.z);
+  col += vec3(1.25, 1.23, 1.19) * softbox;
 
-  // Grazing right rim fill strip for sculptural bevel read
-  float rimStrip = smoothstep(0.28, 0.05, abs(R.x - 0.78)) * smoothstep(-0.4, 0.5, R.y);
-  col += vec3(0.65, 0.64, 0.62) * rimStrip;
+  float rimStrip = smoothstep(0.24, 0.08, abs(R.x - 0.80)) * smoothstep(-0.35, 0.45, R.y);
+  col += vec3(0.55, 0.54, 0.52) * rimStrip;
 
-  // Subtle dark museum baffle band -> crisp dark crystal bevel definition on warm paper
-  float darkBaffle = smoothstep(0.32, 0.04, abs(R.y + 0.08)) * smoothstep(0.15, 0.75, abs(R.x));
-  col *= (1.0 - darkBaffle * 0.62);
+  float bevelMask = smoothstep(0.28, 0.08, NdotV);
+  float darkBaffle = smoothstep(0.32, 0.06, abs(R.y + 0.08)) * smoothstep(0.20, 0.78, abs(R.x)) * bevelMask;
+  col *= (1.0 - darkBaffle * 0.52);
 
   return col;
 }
 
 float luma(vec3 c) {
   return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+float ign(vec2 p) {
+  return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
 void main() {
@@ -45,7 +47,7 @@ void main() {
   float NdotV = clamp(dot(Nfront, V), 0.0, 1.0);
 
   vec4 backData = texture2D(uBackTex, screenUv);
-  float hasBack = step(0.5, backData.a);
+  float hasBack = smoothstep(0.88, 0.99, backData.a) * smoothstep(0.06, 0.22, NdotV);
   vec2 backNxy = backData.rg * 2.0 - 1.0;
   float backNz = sqrt(max(0.0, 1.0 - dot(backNxy, backNxy)));
   vec3 NbackSample = normalize(vec3(backNxy, backNz));
@@ -56,10 +58,8 @@ void main() {
   float rawThickness = mix(0.25 * NdotV + 0.08, backDepth - frontDepth, hasBack);
   float thickness = clamp(rawThickness, 0.08, 1.45);
 
-  // Combined double-interface optical normal (entry + constructive convex exit curvature)
   vec3 Nopt = normalize(Nfront * 0.72 + Nback * 0.28);
 
-  // Kinetic energy gates crimson chromatic dispersion (pure colorless museum crystal at rest)
   float kinetic = clamp(uSpeed * 0.20 + vRippleSlope * 1.15, 0.0, 1.0)
                 * (1.0 - 0.75 * uReducedMotion);
 
@@ -67,74 +67,96 @@ void main() {
 
   vec3 refrDirG = refract(-V, Nopt, 1.0 / 1.48);
   vec2 baseOffset = refrDirG.xy * refrStrength;
-  baseOffset.x *= (uResolution.y / uResolution.x);
+  float aspectScale = uResolution.y / uResolution.x;
+  baseOffset.x *= aspectScale;
 
-  // Sleek velocity-aligned + radial dispersion vector (sculpted crimson, zero neon-green rainbow noise)
-  vec2 velBias = uSpeed > 0.05 ? normalize(uVelocity) * (0.0085 * kinetic) : vec2(0.0);
-  vec2 dispVec = baseOffset * (0.012 + 0.16 * kinetic) + velBias;
+  // Curvature-gated dispersion keeps flat center stems razor-crisp while carving ruby prisms along refraction bends
+  vec2 velBias = uSpeed > 0.05
+    ? normalize(uVelocity) * (0.0014 * kinetic) * (1.0 - NdotV * 0.8)
+    : vec2(0.0);
+  velBias.x *= aspectScale;
 
-  vec2 uvR1 = clamp(screenUv + baseOffset + dispVec * 1.15, 0.002, 0.998);
-  vec2 uvR2 = clamp(screenUv + baseOffset + dispVec * 0.55, 0.002, 0.998);
-  vec2 uvG  = clamp(screenUv + baseOffset,                  0.002, 0.998);
-  vec2 uvB1 = clamp(screenUv + baseOffset - dispVec * 0.45, 0.002, 0.998);
-  vec2 uvB2 = clamp(screenUv + baseOffset - dispVec * 0.85, 0.002, 0.998);
+  float edgeCurvature = 0.35 + 0.85 * (1.0 - NdotV);
+  vec2 dispVec = baseOffset * (0.014 + 0.138 * kinetic) * edgeCurvature + velBias;
 
-  vec3 cLead1  = texture2D(uPosterTex, uvR1).rgb;
-  vec3 cLead2  = texture2D(uPosterTex, uvR2).rgb;
-  vec3 cCenter = texture2D(uPosterTex, uvG).rgb;
-  vec3 cTrail1 = texture2D(uPosterTex, uvB1).rgb;
-  vec3 cTrail2 = texture2D(uPosterTex, uvB2).rgb;
-
+  vec2 uvCenter = clamp(screenUv + baseOffset, 0.002, 0.998);
+  vec3 cCenter = texture2D(uPosterTex, uvCenter).rgb;
   float lumCenter = luma(cCenter);
-  float lumLead   = 0.55 * luma(cLead1) + 0.45 * luma(cLead2);
-  float lumTrail  = 0.55 * luma(cTrail1) + 0.45 * luma(cTrail2);
 
-  // Crisp optical base color stays museum-clean; crimson & deep ruby-slate carve strictly along high-contrast refracted edges in motion
+  float jitter = (ign(gl_FragCoord.xy) - 0.5) * 0.24;
+  float leadAccum = 0.0;
+  float leadWeightSum = 0.0;
+  float trailAccum = 0.0;
+  float trailWeightSum = 0.0;
+  vec3 spectralCol = vec3(0.0);
+  float spectralWeightSum = 0.0;
+
+  // 9-tap continuous Cauchy dispersion loop with IGN sub-step dithering
+  for (int i = -4; i <= 4; i++) {
+    float s = (float(i) + jitter) / 4.0;
+    float cauchy = s + 0.18 * s * abs(s);
+    vec2 sampleUv = clamp(screenUv + baseOffset + dispVec * cauchy, 0.002, 0.998);
+    vec3 tapCol = texture2D(uPosterTex, sampleUv).rgb;
+    float tapLum = luma(tapCol);
+
+    float falloff = exp(-0.5 * s * s);
+    float wLead = smoothstep(-0.08, 0.92, s) * falloff;
+    float wTrail = smoothstep(0.08, -0.92, s) * falloff;
+    leadAccum += max(lumCenter - tapLum, 0.0) * wLead;
+    leadWeightSum += wLead;
+    trailAccum += max(lumCenter - tapLum, 0.0) * wTrail;
+    trailWeightSum += wTrail;
+
+    float coreW = exp(-2.4 * s * s);
+    spectralCol += tapCol * coreW;
+    spectralWeightSum += coreW;
+  }
+
+  float leadEdge = leadAccum / max(leadWeightSum, 0.001);
+  float trailEdge = trailAccum / max(trailWeightSum, 0.001);
+
   vec3 rubyCrimson = vec3(0.851, 0.086, 0.169);
-  vec3 deepGarnet  = vec3(0.28, 0.05, 0.09);
+  vec3 deepGarnet  = vec3(0.26, 0.04, 0.07);
 
-  float crimsonFringe = clamp((lumCenter - lumLead) * 2.4, 0.0, 1.0) * kinetic;
-  float garnetFringe  = clamp((lumCenter - lumTrail) * 1.9, 0.0, 1.0) * kinetic;
-  float edgeGlow      = clamp(abs(lumLead - lumTrail) * 1.8, 0.0, 1.0) * kinetic;
+  float crimsonFringe = smoothstep(0.03, 0.86, leadEdge * 1.48) * kinetic;
+  float garnetFringe  = smoothstep(0.04, 0.90, trailEdge * 1.25) * kinetic;
 
-  vec3 refracted = cCenter;
-  refracted = mix(refracted, rubyCrimson, clamp(crimsonFringe * 0.92 + edgeGlow * 0.25, 0.0, 0.95));
-  refracted = mix(refracted, deepGarnet, garnetFringe * 0.48);
+  vec3 refracted = mix(cCenter, spectralCol / max(spectralWeightSum, 0.001), kinetic * 0.30);
+  refracted = mix(refracted, rubyCrimson, clamp(crimsonFringe * 0.90, 0.0, 0.92));
+  refracted = mix(refracted, deepGarnet, garnetFringe * 0.40);
 
-  // Subtle Beer-Lambert optical glass attenuation
-  vec3 absorption = exp(-vec3(0.015, 0.014, 0.020) * thickness * 2.0);
+  // Water-clear optical crown glass attenuation preserving archival paper warmth without white clipping
+  vec3 absorption = exp(-vec3(0.006, 0.005, 0.008) * thickness * 1.4);
   refracted *= absorption;
 
-  // Schlick Fresnel + procedural studio environment
-  float F0 = 0.042;
+  float F0 = 0.045;
   float fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 5.0);
   vec3 R = reflect(-V, Nfront);
-  vec3 envCol = sampleStudioEnv(R);
+  vec3 envCol = sampleStudioEnv(R, NdotV);
 
-  // Sculptural dark internal TIR rim band for crisp 3D glass edge readability against #F5F2EB paper
-  float tirBand = smoothstep(0.44, 0.14, NdotV) * smoothstep(0.02, 0.16, NdotV);
-  refracted *= (1.0 - tirBand * 0.26);
+  // Confine internal TIR strictly to the outer sculptural bevel
+  float tirBand = smoothstep(0.28, 0.10, NdotV) * smoothstep(0.02, 0.11, NdotV);
+  refracted *= (1.0 - tirBand * 0.24);
 
-  // Subtle outer bevel dark hairline so silhouette stays razor-defined even over blank ivory paper
-  float bevelLine = smoothstep(0.22, 0.04, NdotV) * 0.14;
-  refracted *= (1.0 - bevelLine);
-
-  // Dual studio specular highlights (softbox sheen + pinpoint optical glint)
-  vec3 L1 = normalize(vec3(-0.38, 0.62, 0.85));
+  vec3 L1 = normalize(vec3(-0.36, 0.60, 0.85));
   vec3 H1 = normalize(L1 + V);
-  float specBroad = pow(max(dot(Nfront, H1), 0.0), 36.0) * 0.16;
-  float specPin   = pow(max(dot(Nfront, H1), 0.0), 260.0) * 0.76;
+  float specBroad = pow(max(dot(Nfront, H1), 0.0), 64.0) * 0.12;
+  float specPin   = pow(max(dot(Nfront, H1), 0.0), 320.0) * 0.85;
 
-  // Secondary lower-right subtle warm paper bounce glint
   vec3 L2 = normalize(vec3(0.55, -0.45, 0.70));
   vec3 H2 = normalize(L2 + V);
-  float specRim = pow(max(dot(Nfront, H2), 0.0), 64.0) * 0.08;
+  float specRim = pow(max(dot(Nfront, H2), 0.0), 72.0) * 0.07;
 
-  vec3 finalCol = mix(refracted, envCol, clamp(fresnel * 0.82, 0.0, 0.86));
-  finalCol += vec3(1.0, 0.995, 0.98) * (specBroad + specPin + specRim);
+  vec3 finalCol = mix(refracted, envCol, clamp(fresnel * 0.72, 0.0, 0.76));
 
-  // Razor-thin crimson internal caustic rim sparkle ONLY on peak kinetic energy
-  float kineticRim = pow(1.0 - NdotV, 5.5) * kinetic * 0.38;
+  // Razor-crisp outer crystal bevel contour applied after Fresnel so the glass perimeter reads cleanly over ivory paper
+  float outerRim = smoothstep(0.20, 0.03, NdotV);
+  float rimShading = mix(0.11, 0.18, smoothstep(-0.4, 0.5, Nfront.x - Nfront.y));
+  finalCol *= (1.0 - outerRim * rimShading);
+
+  finalCol += vec3(1.0, 0.996, 0.985) * (specBroad + specPin + specRim);
+
+  float kineticRim = pow(1.0 - NdotV, 5.5) * kinetic * 0.36;
   finalCol = mix(finalCol, rubyCrimson, kineticRim);
 
   gl_FragColor = vec4(clamp(finalCol, 0.0, 1.0), 1.0);

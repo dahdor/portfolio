@@ -21,20 +21,20 @@ vec3 deformSurface(vec3 unitPos, out float rippleEnergy) {
 
   float motionScale = mix(1.0, 0.15, uReducedMotion);
   float n = snoise(unitPos * 0.78 + vec3(uTime * 0.14 * motionScale, -uTime * 0.11 * motionScale, 0.35));
-  p += normalize(p) * (n * 0.068);
+  p += normalize(p) * (n * 0.024);
 
   p.xy *= (1.0 + uPressSquash * 0.035);
   p.z  *= (1.0 - uPressSquash * 0.085);
 
-  float clampedSpeed = min(uSpeed, 6.0) * (1.0 - uReducedMotion);
+  float clampedSpeed = min(uSpeed, 5.0) * (1.0 - uReducedMotion);
   if (clampedSpeed > 0.001) {
     vec2 dir = normalize(uVelocity + vec2(1e-5));
     vec2 perp = vec2(-dir.y, dir.x);
     float along = dot(p.xy, dir);
     float across = dot(p.xy, perp);
-    float stretch = 1.0 + clampedSpeed * 0.028;
+    float stretch = 1.0 + clampedSpeed * 0.018;
     float invStretch = 1.0 / sqrt(stretch);
-    float shear = -0.014 * clampedSpeed * (1.0 - abs(unitPos.z));
+    float shear = -0.006 * clampedSpeed * (1.0 - abs(unitPos.z));
     p.xy = dir * (along * stretch + shear) + perp * (across * invStretch);
     p.z *= invStretch;
   }
@@ -48,7 +48,7 @@ vec3 deformSurface(vec3 unitPos, out float rippleEnergy) {
       float waveFront = age * 2.25;
       float ring = sin((d - waveFront) * 18.0);
       float envelope = exp(-pow((d - waveFront) * 2.8, 2.0)) * exp(-age * 2.4) * uPulseAmp[i];
-      rippleDisp += ring * envelope * 0.055;
+      rippleDisp += ring * envelope * 0.042;
       rippleEnergy += abs(envelope);
     }
   }

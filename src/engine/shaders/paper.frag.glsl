@@ -39,25 +39,28 @@ void main() {
   float inkFactor = smoothstep(0.12, 0.72, poster.g);
   paperCol += (fineGrain + cottonTooth) * (0.3 + 0.7 * inkFactor);
 
-  // Overhead gallery softbox angled slightly upper-left -> shadow casts down-right
-  vec2 shadowOffset = vec2(0.016, -0.024) * (1.0 + uLensTilt * 0.22);
-  vec2 rel = (vUv - (uLensScreenPos + shadowOffset)) / max(uLensScreenRadii, vec2(0.001));
+  vec2 relLens = (vUv - uLensScreenPos) / max(uLensScreenRadii, vec2(0.001));
+  float alongLens = dot(relLens, uVelocityDir);
+  vec2 stretchedLens = relLens - uVelocityDir * (alongLens * min(uKineticEnergy, 1.0) * 0.06);
+  float rLens = length(stretchedLens);
 
-  float along = dot(rel, uVelocityDir);
-  vec2 stretchedRel = rel - uVelocityDir * (along * min(uKineticEnergy, 1.0) * 0.08);
-  float r = length(stretchedRel);
+  // Offset soft drop shadow cleanly outside the crystal perimeter so the refracted belly stays luminous
+  vec2 shadowOffset = vec2(0.020, -0.028) * (1.0 + uLensTilt * 0.24);
+  vec2 relShadow = (vUv - (uLensScreenPos + shadowOffset)) / max(uLensScreenRadii, vec2(0.001));
+  float alongShadow = dot(relShadow, uVelocityDir);
+  vec2 stretchedShadow = relShadow - uVelocityDir * (alongShadow * min(uKineticEnergy, 1.0) * 0.06);
+  float rShadow = length(stretchedShadow);
 
-  // Soft outer rim occlusion around lens perimeter
-  float rimShadow = exp(-pow((r - 0.84) * 2.35, 2.0)) * 0.12
-                  + smoothstep(1.42, 0.48, r) * 0.048;
+  float outsideGlass = smoothstep(0.86, 1.04, rLens);
+  float rimShadow = exp(-pow((rShadow - 1.02) * 2.5, 2.0)) * 0.105 * outsideGlass
+                  + smoothstep(1.36, 0.92, rShadow) * 0.048 * outsideGlass;
   paperCol *= (1.0 - rimShadow);
 
-  // Focused warm bright caustic core concentrated through convex lens belly
-  float causticCore = exp(-r * r * 2.6) * 0.072;
-  paperCol += vec3(1.0, 0.992, 0.965) * causticCore * inkFactor;
+  // Warm luminous caustic lift calibrated inside paper headroom so cotton grain never clips white
+  float causticCore = exp(-rLens * rLens * 2.2) * 0.022 + smoothstep(0.98, 0.35, rLens) * 0.008;
+  paperCol += vec3(1.0, 0.994, 0.978) * causticCore * inkFactor;
 
-  // Whisper of crimson caustic edge ONLY during fast fling/pulse
-  float crimsonEdge = exp(-pow((r - 0.62) * 3.8, 2.0)) * uKineticEnergy * 0.048 * inkFactor;
+  float crimsonEdge = exp(-pow((rLens - 0.78) * 3.8, 2.0)) * uKineticEnergy * 0.042 * inkFactor;
   paperCol = mix(paperCol, vec3(0.851, 0.086, 0.169), crimsonEdge);
 
   gl_FragColor = vec4(clamp(paperCol, 0.0, 1.0), 1.0);
