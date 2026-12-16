@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#030406" />
+    <meta name="description" content="Diego Hernández (dahdor) — Systems Engineering & Creative Technology. Caracas, Venezuela." />
+    <title>dahdor — 9.35°N 71.71°W</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23030406'/%3E%3Cpath d='M16 4v24' stroke='%23D91632' stroke-width='2'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <canvas id="nocturne-canvas" aria-hidden="true"></canvas>
+    <div id="fallback-backdrop" class="fallback-backdrop" aria-hidden="true"></div>
+    <div class="scroll-track" aria-hidden="true"></div>
+
+    <div class="hud-layer">
+      <header class="hud-top">
+        <div class="telemetry" aria-label="Lake Maracaibo coordinates">
+          <span class="telemetry-dot" aria-hidden="true"></span>
+          <span>9.35°N 71.71°W</span>
+        </div>
+
+        <button
+          id="sound-toggle"
+          class="sound-toggle"
+          type="button"
+          aria-pressed="false"
+          aria-label="Toggle atmospheric audio"
+        >
+          <span class="sound-label">SOUND OFF</span>
+          <span class="wave-bars" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
+          </span>
+        </button>
+      </header>
+
+      <main class="stage-overlay">
+        <div id="act-one-cue" class="act-one-cue" aria-hidden="true">
+          <span class="cue-primary">SCROLL</span>
+          <span class="cue-secondary">HOLD TO CHARGE</span>
+          <span class="cue-rule"></span>
+        </div>
+
+        <p id="act-two-whisper" class="act-two-whisper" aria-hidden="true">
+          <span class="whisper-mask">
+            <span class="whisper-text">Quiet until it isn’t.</span>
+          </span>
+        </p>
+
+        <section id="act-three-presence" class="act-three-presence" aria-label="Identity and links">
+          <h1 class="wordmark">
+            <span class="wordmark-mask">
+              <span class="wordmark-text">dahdor</span>
+            </span>
+          </h1>
+
+          <nav class="presence-links" aria-label="Primary links">
+            <a
+              href="https://github.com/dahdor"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="presence-link"
+              data-link="github"
+            >
+              <span>GITHUB</span>
+              <span class="link-glyph" aria-hidden="true">↗</span>
+            </a>
+
+            <span class="link-sep" aria-hidden="true">·</span>
+
+            <a
+              href="mailto:dahdxr@gmail.com"
+              class="presence-link"
+              data-link="email"
+              title="dahdxr@gmail.com — click to copy, Shift+click to mail"
+            >
+              <span class="email-swap">
+                <span class="email-label">EMAIL</span>
+                <span class="email-copied" aria-live="polite">COPIED</span>
+              </span>
+            </a>
+
+            <span class="link-sep" aria-hidden="true">·</span>
+
+            <a
+              href="/cv.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="presence-link"
+              data-link="cv"
+            >
+              <span>CV</span>
+              <span class="link-glyph" aria-hidden="true">↓</span>
+            </a>
+          </nav>
+
+          <footer class="micro-footer">DIEGO HERNÁNDEZ · CARACAS</footer>
+        </section>
+      </main>
+
+      <nav id="quick-rail" class="quick-rail" aria-label="Quick links">
+        <a
+          href="https://github.com/dahdor"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rail-link"
+          data-link="github"
+          aria-label="GitHub"
+        >
+          GH
+        </a>
+        <span class="rail-sep" aria-hidden="true">/</span>
+        <a
+          href="mailto:dahdxr@gmail.com"
+          class="rail-link"
+          data-link="email"
+          aria-label="Email dahdxr@gmail.com"
+          title="dahdxr@gmail.com — click to copy, Shift+click to mail"
+        >
+          <span class="rail-email-label">MAIL</span>
+        </a>
+        <span class="rail-sep" aria-hidden="true">/</span>
+        <a
+          href="/cv.pdf"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="rail-link"
+          data-link="cv"
+          aria-label="Curriculum Vitae PDF"
+        >
+          CV
+        </a>
+      </nav>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
