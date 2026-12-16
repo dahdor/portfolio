@@ -287,7 +287,7 @@ function facesToGeometry(faces: TaggedFace[], shrinkTowardCentroid = 0.014): {
       const in1 = insetRing[next];
 
       const edgeDir = o0.clone().add(o1).multiplyScalar(0.5).normalize();
-      const chamferNormal = faceNormal.clone().multiplyScalar(0.84).addScaledVector(edgeDir, 0.16).normalize();
+      const chamferNormal = faceNormal.clone().multiplyScalar(0.91).addScaledVector(edgeDir, 0.09).normalize();
 
       positions.push(
         o0.x, o0.y, o0.z,
@@ -357,9 +357,9 @@ export class Monolith {
   private createObsidianMaterial(): THREE.MeshStandardMaterial {
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#141923'),
-      metalness: 0.14,
-      roughness: 0.46,
-      envMapIntensity: 0.92,
+      metalness: 0.06,
+      roughness: 0.52,
+      envMapIntensity: 0.68,
     });
 
     material.onBeforeCompile = (shader) => {
@@ -466,10 +466,10 @@ export class Monolith {
           /* glsl */ `
           #include <roughnessmap_fragment>
           float vBasalt = basaltHeight(vObsWorldPos);
-          // Volcanic stone roughness [0.32..0.60], dropping to glossy wet obsidian [0.14..0.22] near lake spray
-          float basaltRough = mix(0.32, 0.60, vBasalt);
+          // Matte-to-satin volcanic basalt [0.44..0.68], damp obsidian [0.32..0.44] near lake spray (zero white chrome glare)
+          float basaltRough = mix(0.44, 0.68, vBasalt);
           float wetMask = 1.0 - smoothstep(0.12, 2.1, vObsWorldPos.y + (vBasalt - 0.5) * 0.42);
-          roughnessFactor = mix(basaltRough, mix(0.14, 0.22, vBasalt), wetMask);
+          roughnessFactor = mix(basaltRough, mix(0.32, 0.44, vBasalt), wetMask);
           `,
         )
         .replace(
@@ -493,33 +493,39 @@ export class Monolith {
           float NdotV = max(dot(obsN, obsV), 0.0);
           float fresnelRim = pow(1.0 - NdotV, 3.2);
 
-          // Subtle geological tonal variation across stone strata
+          // Subtle geological tonal variation + deep volcanic crevice AO on dormant fracture seams
+          float internalEnergy = uCharge * 0.58 + uDischarge * 1.15 + uHeartline * 0.45;
+          float fissureRegion = smoothstep(0.45, 0.92, vFissure);
+          float creviceAO = mix(1.0, mix(0.26, 1.0, clamp(internalEnergy * 1.4, 0.0, 1.0)), fissureRegion);
           float strataTone = mix(0.84, 1.18, vBasalt);
-          gl_FragColor.rgb *= strataTone;
+          gl_FragColor.rgb *= strataTone * creviceAO;
+
+          // Damp dormant bevel grazing highlights so uncharged seams read as dark volcanic chasms, never 1px white hairlines
+          float dormantBevelAtten = mix(1.0, 0.32, vBevel * (1.0 - clamp(internalEnergy, 0.0, 1.0)));
+          float exteriorMask = 1.0 - fissureRegion;
 
           // Grazing nocturnal skylight + subtle moonlit directional stone carving (zero wireframe edges)
-          vec3 moonDir = normalize(vec3(-0.46, 0.58, -0.68));
+          vec3 moonDir = normalize(vec3(-0.42, 0.64, -0.64));
           float moonWrap = max(dot(obsN, moonDir) * 0.6 + 0.4, 0.0);
-          vec3 coldRim = vec3(0.028, 0.040, 0.068);
-          vec3 rimLight = coldRim * (fresnelRim * 0.42 + moonWrap * 0.08 * (1.0 - vFissure));
+          vec3 coldRim = vec3(0.024, 0.035, 0.060);
+          vec3 rimLight = coldRim * (fresnelRim * 0.36 * dormantBevelAtten + moonWrap * 0.07) * exteriorMask;
 
           // Dynamic Catatumbo sheet flash (cold silver-slate) vs Red Sprite (deep crimson) stone grazing
           float spriteActive = max(uSpriteIntensity, uSpriteAfterglow * 0.65);
-          vec3 silverRim = vec3(0.20, 0.25, 0.34) * uFlashIntensity * (1.0 - smoothstep(0.08, 0.55, spriteActive));
+          vec3 silverRim = vec3(0.18, 0.23, 0.32) * uFlashIntensity * (1.0 - smoothstep(0.08, 0.55, spriteActive));
           vec3 crimsonRim = vec3(0.42, 0.008, 0.022) * spriteActive;
-          rimLight += (silverRim + crimsonRim) * (fresnelRim * 0.62 + moonWrap * 0.16);
+          rimLight += (silverRim + crimsonRim) * (fresnelRim * 0.56 * dormantBevelAtten + moonWrap * 0.15) * exteriorMask;
 
           // Strictly interior fracture walls catch deep molten crimson bounce from the internal Faraday core
           // Exterior basalt faces and ALL auxiliary plinths have vFissure == 0.0 -> ZERO outer TRON outlines
           float coreProx = smoothstep(1.55, 0.22, length(vObsWorldPos.xz));
-          float internalEnergy = uCharge * 0.58 + uDischarge * 1.15 + uHeartline * 0.45;
           float fissureMask = smoothstep(0.5, 0.95, vFissure) * coreProx;
           float fissureBounce = internalEnergy * fissureMask * (0.35 + 0.65 * (1.0 - vBasalt * 0.45));
           rimLight += vec3(0.88, 0.012, 0.032) * fissureBounce;
 
-          // Wet lake spray specular sheen on lower basalt near waterline
-          float wetBand = 1.0 - smoothstep(0.0, 2.0, vObsWorldPos.y);
-          rimLight += (coldRim * 0.65 + silverRim * 0.32 + crimsonRim * 0.38) * fresnelRim * wetBand;
+          // Subtle damp lake spray sheen on lower exterior basalt near waterline
+          float wetBand = (1.0 - smoothstep(0.0, 2.0, vObsWorldPos.y)) * exteriorMask;
+          rimLight += (coldRim * 0.45 + silverRim * 0.26 + crimsonRim * 0.36) * fresnelRim * wetBand * dormantBevelAtten;
 
           gl_FragColor.rgb += rimLight;
           #include <dithering_fragment>
@@ -527,7 +533,7 @@ export class Monolith {
         );
     };
 
-    material.customProgramCacheKey = () => 'nocturne-obsidian-v3';
+    material.customProgramCacheKey = () => 'nocturne-obsidian-v4';
     return material;
   }
 
@@ -578,14 +584,14 @@ export class Monolith {
 
     const [rightMidFront, rightMidBack] = slicePolyhedron(
       rightMid,
-      new THREE.Vector3(0.12, 3.45, 0.0),
-      new THREE.Vector3(0.18, 0.32, 0.93),
+      new THREE.Vector3(0.10, 3.45, -0.15),
+      new THREE.Vector3(0.08, 0.12, 0.99),
       true,
     );
     const [leftMidFront, leftMidBack] = slicePolyhedron(
       leftMid,
-      new THREE.Vector3(-0.12, 3.25, 0.0),
-      new THREE.Vector3(-0.18, 0.34, 0.92),
+      new THREE.Vector3(-0.10, 3.25, -0.12),
+      new THREE.Vector3(-0.10, 0.14, 0.985),
       true,
     );
     const [rightCrown, rightShoulder] = slicePolyhedron(

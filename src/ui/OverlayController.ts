@@ -15,6 +15,7 @@ export class OverlayController {
   private readonly actTwoWhisper: HTMLElement;
   private readonly whisperText: HTMLElement;
   private readonly actThreePresence: HTMLElement;
+  private readonly wordmarkMask: HTMLElement;
   private readonly wordmarkText: HTMLElement;
   private readonly quickRail: HTMLElement;
   private readonly audio: CatatumboAudio;
@@ -39,10 +40,12 @@ export class OverlayController {
     this.actTwoWhisper = document.getElementById('act-two-whisper') as HTMLElement;
     this.whisperText = this.actTwoWhisper.querySelector('.whisper-text') as HTMLElement;
     this.actThreePresence = document.getElementById('act-three-presence') as HTMLElement;
+    this.wordmarkMask = this.actThreePresence.querySelector('.wordmark-mask') as HTMLElement;
     this.wordmarkText = this.actThreePresence.querySelector('.wordmark-text') as HTMLElement;
     this.quickRail = document.getElementById('quick-rail') as HTMLElement;
 
     gsap.set(this.wordmarkText, { yPercent: reducedMotion ? 0 : 108 });
+    this.wordmarkMask.classList.toggle('is-revealed', reducedMotion);
     this.bindEvents();
   }
 
@@ -119,6 +122,9 @@ export class OverlayController {
 
       gsap.killTweensOf([this.actThreePresence, this.wordmarkText]);
       if (shouldShowActThree) {
+        if (this.reducedMotion) {
+          this.wordmarkMask.classList.add('is-revealed');
+        }
         gsap.to(this.actThreePresence, {
           opacity: 1,
           y: 0,
@@ -132,9 +138,15 @@ export class OverlayController {
             yPercent: 0,
             duration: this.reducedMotion ? 0.01 : 0.78,
             ease: 'power3.out',
+            onComplete: () => {
+              if (this.actThreeActive) {
+                this.wordmarkMask.classList.add('is-revealed');
+              }
+            },
           },
         );
       } else {
+        this.wordmarkMask.classList.remove('is-revealed');
         gsap.to(this.actThreePresence, {
           opacity: 0,
           duration: this.reducedMotion ? 0.01 : 0.4,
@@ -158,6 +170,7 @@ export class OverlayController {
     this.quickRail.classList.add('is-hidden');
     this.actThreePresence.classList.add('is-interactive');
     this.actThreePresence.style.opacity = '1';
+    this.wordmarkMask.classList.add('is-revealed');
     this.wordmarkText.style.transform = 'translateY(0%)';
     this.soundButton.style.display = 'none';
   }

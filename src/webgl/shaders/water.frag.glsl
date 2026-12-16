@@ -182,7 +182,7 @@ void main() {
   vec3 R = reflect(-V, N);
   vec3 reflCol = sampleAnalyticalSky(R);
 
-  // Monolith & scene reflection: 0.5x planar RTT on HIGH tier, liquid analytical proxy on MEDIUM/LOW
+  // Monolith & scene reflection: planar RTT on HIGH (0.5x) & MEDIUM (0.35x), crisp liquid analytical proxy on LOW
   vec2 toCam = normalize(cameraPosition.xz);
   vec2 proxyPos = xz + N.xz * 2.1;
   float along = dot(proxyPos, toCam);
@@ -197,19 +197,26 @@ void main() {
     float dischargeAtten = mix(0.84, 0.38, smoothstep(0.08, 0.88, uSpriteIntensity + uDischarge * 0.55));
     reflCol = mix(reflCol, planarSample * dischargeAtten, planarWeight * 0.82);
   } else {
-    // Resting dark-monolith silhouette occlusion + liquid wave-broken basalt reflection on MEDIUM/LOW (mobile)
-    float silWidth = mix(1.6, 0.58, clamp(along / 16.0, 0.0, 1.0));
-    float silMask = smoothstep(-0.6, 0.6, along) * smoothstep(18.0, 1.2, along)
-      * smoothstep(silWidth * 1.18, silWidth * 0.42, across);
-    reflCol *= 1.0 - silMask * 0.84;
+    // Liquid obsidian analytical reflection fallback for LOW tier: wave-broken specular striping + silhouette
+    float silWidth = mix(1.52, 0.52, clamp(along / 15.0, 0.0, 1.0));
+    float waveBreak = sin(along * 2.4 + N.z * 14.0 + uTime * 1.1) * 0.14;
+    float silMask = smoothstep(-0.3, 0.5, along) * smoothstep(17.5, 1.0, along)
+      * smoothstep(silWidth * 1.12 + waveBreak, silWidth * 0.38, across);
+    reflCol *= 1.0 - silMask * 0.88;
 
-    // Liquid wave-shimmering moonlit sky crests + cold rim reflection framing the monolith on mobile
-    float waveGlint = pow(clamp(abs(N.x) * 3.8 + max(N.z, 0.0) * 4.2, 0.0, 1.0), 2.4);
-    reflCol += vec3(0.018, 0.026, 0.046) * waveGlint * (1.0 - silMask * 0.75);
+    // Crisp horizontal wave-broken liquid specular bands facing camera + moonlight
+    float camFacingSlope = clamp(dot(N.xz, toCam) * 6.5 + 0.5, 0.0, 1.0);
+    float microStripe = smoothstep(0.46, 0.88, camFacingSlope) * (0.55 + 0.45 * sin(dot(xz, toCam) * 3.8 + N.x * 16.0 - uTime * 1.4));
+    vec3 moonSpecDir = normalize(vec3(-0.38, 0.38, -0.84));
+    vec3 Hmoon = normalize(moonSpecDir + V);
+    float liquidSpec = pow(max(dot(N, Hmoon), 0.0), 56.0);
+    reflCol += vec3(0.026, 0.038, 0.064) * microStripe * (1.0 - silMask * 0.82);
+    reflCol += vec3(0.075, 0.105, 0.165) * liquidSpec * (1.0 - silMask * 0.72);
 
-    float silEdge = smoothstep(-0.1, 0.6, along) * smoothstep(14.5, 1.2, along)
-      * exp(-pow((across - silWidth * 0.95) / 0.26, 2.0));
-    reflCol += vec3(0.042, 0.058, 0.095) * silEdge * (0.35 + 0.85 * waveGlint);
+    // Wave-broken basalt edge silhouette reflection framing the dark monolith shadow
+    float silEdge = smoothstep(-0.05, 0.55, along) * smoothstep(14.0, 1.1, along)
+      * exp(-pow((across - silWidth * 0.92) / 0.20, 2.0));
+    reflCol += vec3(0.055, 0.076, 0.122) * silEdge * (0.28 + 1.15 * microStripe);
   }
 
   // Shimmering vertical crimson heartline & monolith core reflection highway (ALL tiers, anchors Act III!)

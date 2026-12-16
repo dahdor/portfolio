@@ -39,10 +39,10 @@ const ENV_FRAG = /* glsl */ `
       ? mix(zenith, horizon, upBand * 0.85)
       : mix(nadir, horizon * 0.42, exp(y * 5.0));
 
-    // Directional nocturnal moonlight key lobe on upper-left-front so stone facets separate in 3D
-    vec3 moonKey = normalize(vec3(-0.55, 0.48, 0.68));
-    float keyLobe = pow(max(dot(d, moonKey), 0.0), 8.0);
-    col += vec3(0.24, 0.30, 0.42) * keyLobe;
+    // High overhead nocturnal moonlight key lobe so basalt facets separate cleanly without side-grazing white glare
+    vec3 moonKey = normalize(vec3(-0.28, 0.72, 0.63));
+    float keyLobe = pow(max(dot(d, moonKey), 0.0), 5.0);
+    col += vec3(0.12, 0.16, 0.24) * keyLobe;
 
     // Secondary storm-anvil cool rim from behind-right
     vec3 anvilRim = normalize(vec3(0.62, 0.22, -0.75));
@@ -138,8 +138,8 @@ export class Experience {
     this.ambientLight = new THREE.HemisphereLight('#2C3952', '#060910', 0.48);
     this.scene.add(this.ambientLight);
 
-    this.moonKeyLight = new THREE.DirectionalLight('#6C80A6', 0.46);
-    this.moonKeyLight.position.set(-14, 18, 12);
+    this.moonKeyLight = new THREE.DirectionalLight('#6C80A6', 0.28);
+    this.moonKeyLight.position.set(-6, 26, 16);
     this.scene.add(this.moonKeyLight);
 
     this.stormDirLight = new THREE.DirectionalLight('#8697B8', 0.22);
@@ -250,8 +250,8 @@ export class Experience {
     this.stormDirLight.color.copy(s.flashColor);
     this.stormDirLight.intensity = 0.24 + s.flashIntensity * 1.45 + s.spriteIntensity * 1.15;
 
-    this.ambientLight.intensity = 0.46 + s.flashIntensity * 0.28 + s.spriteAfterglow * 0.14;
-    this.moonKeyLight.intensity = 0.46 + s.ambientBreath * 0.1;
+    this.ambientLight.intensity = 0.48 + s.flashIntensity * 0.28 + s.spriteAfterglow * 0.14;
+    this.moonKeyLight.intensity = 0.28 + s.ambientBreath * 0.06;
 
     const coreEnergy = s.charge * 1.9 + s.discharge * 3.8 + s.inducedFlash * 0.65 + s.heartline * 0.95;
     this.corePointLight.intensity = coreEnergy;

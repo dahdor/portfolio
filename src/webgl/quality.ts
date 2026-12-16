@@ -6,6 +6,7 @@ export interface QualityProfile {
   waterOctaves: 2 | 4 | 6;
   waterSegments: number;
   planarReflection: boolean;
+  reflectionScale: number;
   bloomMode: 'full' | 'half' | 'none';
 }
 
@@ -16,6 +17,7 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     waterOctaves: 6,
     waterSegments: 128,
     planarReflection: true,
+    reflectionScale: 0.5,
     bloomMode: 'full',
   },
   MEDIUM: {
@@ -23,7 +25,8 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     maxDpr: 1.5,
     waterOctaves: 4,
     waterSegments: 80,
-    planarReflection: false,
+    planarReflection: true,
+    reflectionScale: 0.35,
     bloomMode: 'half',
   },
   LOW: {
@@ -32,6 +35,7 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     waterOctaves: 2,
     waterSegments: 48,
     planarReflection: false,
+    reflectionScale: 0,
     bloomMode: 'none',
   },
 };

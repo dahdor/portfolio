@@ -257,7 +257,7 @@ body.is-charging .telemetry-dot {
 
 .act-one-cue {
   position: absolute;
-  left: calc(50% + clamp(0px, 5vw, 56px));
+  left: 50%;
   bottom: calc(var(--pad-y) + var(--safe-bottom) + 2px);
   transform: translateX(-50%);
   display: flex;
@@ -360,9 +360,19 @@ body.is-charging .telemetry-dot {
   flex-direction: column;
   align-items: center;
   text-align: center;
+  isolation: isolate;
   opacity: 0;
   pointer-events: none;
   will-change: opacity, transform;
+}
+
+.act-three-presence::before {
+  content: '';
+  position: absolute;
+  inset: -64px -88px;
+  background: radial-gradient(ellipse 68% 58% at 50% 52%, rgba(3, 4, 6, 0.48) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: -1;
 }
 
 .act-three-presence.is-interactive {
@@ -377,14 +387,18 @@ body.is-charging .telemetry-dot {
   line-height: 0.92;
   color: var(--ink-primary);
   text-transform: lowercase;
-  text-shadow: 0 4px 36px rgba(3, 4, 6, 0.72);
+  text-shadow: 0 3px 22px rgba(3, 4, 6, 0.72);
   margin-bottom: clamp(18px, 2.8vh, 30px);
 }
 
 .wordmark-mask {
   display: inline-block;
   overflow: hidden;
-  padding: 0.06em 0.04em 0.14em;
+  padding: 0.06em 0.08em 0.14em;
+}
+
+.wordmark-mask.is-revealed {
+  overflow: visible;
 }
 
 .wordmark-text {
@@ -482,7 +496,13 @@ body.is-charging .telemetry-dot {
 .email-copied {
   opacity: 0;
   transform: translateY(5px);
-  color: var(--sprite-crimson);
+  color: #fff3f5;
+  text-shadow: 0 2px 16px rgba(3, 4, 6, 0.96), 0 0 28px rgba(3, 4, 6, 0.85);
+}
+
+.presence-link.is-copied::after {
+  transform: scaleX(1);
+  background-color: var(--plasma-hot);
 }
 
 .presence-link.is-copied .email-label {
@@ -502,8 +522,8 @@ body.is-charging .telemetry-dot {
   font-weight: 400;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #6b7485;
-  text-shadow: 0 1px 14px rgba(3, 4, 6, 0.85);
+  color: #929cad;
+  text-shadow: 0 1px 16px rgba(3, 4, 6, 0.95), 0 0 24px rgba(3, 4, 6, 0.78);
 }
 
 .quick-rail {
@@ -545,7 +565,7 @@ body.is-ready .quick-rail {
 }
 
 .rail-link.is-copied {
-  color: var(--sprite-crimson);
+  color: #fff3f5;
 }
 
 @media (hover: hover) {

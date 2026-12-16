@@ -31,6 +31,7 @@ export class WaterPlane {
   private lastRippleTime = -10;
   private lastRipplePos = new THREE.Vector2(999, 999);
   private planarEnabled: boolean;
+  private reflectionScale: number;
 
   private readonly uniforms: {
     uTime: { value: number };
@@ -52,6 +53,7 @@ export class WaterPlane {
 
   constructor(profile: QualityProfile, width: number, height: number) {
     this.planarEnabled = profile.planarReflection;
+    this.reflectionScale = profile.reflectionScale;
 
     this.uniforms = {
       uTime: { value: 0 },
@@ -93,8 +95,9 @@ export class WaterPlane {
   }
 
   private initReflectionTarget(width: number, height: number): void {
-    const rw = Math.max(256, Math.floor(width * 0.5));
-    const rh = Math.max(256, Math.floor(height * 0.5));
+    const scale = this.reflectionScale > 0 ? this.reflectionScale : 0.35;
+    const rw = Math.max(128, Math.floor(width * scale));
+    const rh = Math.max(128, Math.floor(height * scale));
 
     this.reflectionTarget?.dispose();
     this.reflectionTarget = new THREE.WebGLRenderTarget(rw, rh, {
@@ -108,10 +111,12 @@ export class WaterPlane {
   }
 
   applyQuality(profile: QualityProfile, width: number, height: number): void {
+    const scaleChanged = this.reflectionScale !== profile.reflectionScale;
     this.planarEnabled = profile.planarReflection;
+    this.reflectionScale = profile.reflectionScale;
     this.uniforms.uUsePlanarReflection.value = this.planarEnabled ? 1.0 : 0.0;
 
-    if (this.planarEnabled && !this.reflectionTarget) {
+    if (this.planarEnabled && (!this.reflectionTarget || scaleChanged)) {
       this.initReflectionTarget(width, height);
     } else if (!this.planarEnabled && this.reflectionTarget) {
       this.reflectionTarget.dispose();
@@ -132,8 +137,9 @@ export class WaterPlane {
 
   resize(width: number, height: number): void {
     if (this.planarEnabled && this.reflectionTarget) {
-      const rw = Math.max(256, Math.floor(width * 0.5));
-      const rh = Math.max(256, Math.floor(height * 0.5));
+      const scale = this.reflectionScale > 0 ? this.reflectionScale : 0.35;
+      const rw = Math.max(128, Math.floor(width * scale));
+      const rh = Math.max(128, Math.floor(height * scale));
       this.reflectionTarget.setSize(rw, rh);
     }
   }

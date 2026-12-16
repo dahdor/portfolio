@@ -89,35 +89,61 @@ float henyeyGreenstein(float cosTheta, float g) {
   return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * cosTheta, 0.001), 1.5));
 }
 
-// Single filamentary columniform / jellyfish Red Sprite streamer with downward branching roots
+// Crisp dendritic mesospheric Red Sprite streamer with domain-warped lightning kinks & capillary forks
 vec2 spriteColumn(vec2 p, float cx, float topY, float botY, float halfW, float seed, float time) {
+  float vMask = smoothstep(botY - 0.012, botY + 0.048, p.y) * smoothstep(topY + 0.018, topY - 0.014, p.y);
+  if (vMask <= 0.001 || abs(p.x - cx) > 0.072) return vec2(0.0);
+
   float dy = clamp((p.y - botY) / max(topY - botY, 0.001), 0.0, 1.0);
-  float vMask = smoothstep(botY - 0.015, botY + 0.055, p.y) * smoothstep(topY + 0.025, topY - 0.018, p.y);
-  if (vMask <= 0.001) return vec2(0.0);
 
-  // Subtle natural curvature & downward capillary spread
-  float sway = sin(p.y * 19.0 + seed * 11.0 + time * 0.35) * 0.0045 * (1.0 - dy);
-  float dx = p.x - (cx + sway);
+  // Domain-warped fBM kinks replace smooth sine sway for authentic ionized plasma fractures
+  float macroKink = (fbm2(vec2(p.y * 13.5 + seed * 5.7, seed * 3.1 + time * 0.22)) - 0.5) * 0.014 * (1.0 - dy * 0.45);
+  float microKink = (noise2(vec2(p.y * 44.0 + seed * 17.3, seed * 9.1)) - 0.5) * 0.0044 * (1.0 - dy * 0.30);
+  float dx = p.x - (cx + macroKink + microKink);
 
-  // Crisp ionized upper head narrowing slightly into fine tendrils
-  float widthProfile = halfW * mix(1.45, 0.85, dy);
-  float mainShaft = exp(-(dx * dx) / (widthProfile * widthProfile));
+  // Razor-crisp filament cross-section (narrow ionized spine + delicate crimson sheath)
+  float widthProfile = halfW * mix(0.68, 1.08, dy);
+  float coreShaft = exp(-pow(abs(dx) / max(widthProfile, 0.0006), 1.45));
+  float sheath = exp(-abs(dx) / max(widthProfile * 2.8, 0.0015)) * 0.16;
 
-  // Twin descending plasma fork branches in lower 55% of streamer
-  float branchProgress = smoothstep(0.62, 0.08, dy);
-  float spread = (0.010 + 0.018 * hash12(vec2(seed, 3.7))) * branchProgress;
-  float b1 = exp(-pow(dx - spread, 2.0) / (halfW * halfW * 0.55));
-  float b2 = exp(-pow(dx + spread * 0.85, 2.0) / (halfW * halfW * 0.48));
-  float branches = (b1 + b2) * 0.58 * branchProgress;
+  // 4 asymmetric downward-forking dendritic capillary branches fraying toward cloud tops
+  float h1 = hash12(vec2(seed, 1.9));
+  float h2 = hash12(vec2(seed, 4.7));
+  float h3 = hash12(vec2(seed, 8.3));
+  float dir1 = h1 > 0.5 ? 1.0 : -1.0;
 
-  // Fine beaded ionization texture along the column
-  float bead = 0.72 + 0.28 * sin(p.y * 86.0 + seed * 23.0);
-  float core = (mainShaft + branches) * vMask * bead;
+  float p1 = smoothstep(0.68, 0.06, dy);
+  float k1 = (noise2(vec2(p.y * 32.0 + seed * 4.1, 2.3)) - 0.5) * 0.0042;
+  float off1 = dir1 * (0.007 + 0.015 * h2) * pow(p1, 0.85) + k1 * p1;
+  float b1 = exp(-pow(abs(dx - off1) / (halfW * 0.54), 1.4)) * p1 * 0.72;
 
-  // Intense bright head lobe near upper 30% of each column
-  float headY = mix(botY, topY, 0.76);
-  float head = exp(-((dx * dx) / (halfW * halfW * 1.65) + pow((p.y - headY) / 0.036, 2.0)));
-  return vec2(core, head * vMask);
+  float p2 = smoothstep(0.54, 0.04, dy);
+  float k2 = (noise2(vec2(p.y * 38.0 + seed * 9.4, 6.1)) - 0.5) * 0.0045;
+  float off2 = -dir1 * (0.009 + 0.017 * h3) * pow(p2, 0.92) + k2 * p2;
+  float b2 = exp(-pow(abs(dx - off2) / (halfW * 0.48), 1.4)) * p2 * 0.64;
+
+  // Secondary sub-forks splitting off primary roots in lower third
+  float p3 = smoothstep(0.38, 0.02, dy);
+  float off3 = off1 + dir1 * (0.005 + 0.011 * h1) * p3;
+  float b3 = exp(-pow(abs(dx - off3) / (halfW * 0.36), 1.35)) * p3 * 0.48;
+
+  float p4 = smoothstep(0.32, 0.02, dy);
+  float off4 = off2 - dir1 * (0.004 + 0.009 * h2) * p4;
+  float b4 = exp(-pow(abs(dx - off4) / (halfW * 0.34), 1.35)) * p4 * 0.42;
+
+  float branches = b1 + b2 + b3 + b4;
+
+  // Irregular plasma beading along the ionized channel
+  float beadNoise = noise2(vec2(p.y * 74.0 + seed * 19.0, seed * 2.7));
+  float bead = 0.66 + 0.44 * smoothstep(0.28, 0.82, beadNoise);
+  float core = (coreShaft + sheath + branches) * vMask * bead;
+
+  // Tight, crisp ionized plasma node (never a bloated vertical pill) + secondary upper knot
+  float nodeY1 = mix(botY, topY, 0.77 + (h1 - 0.5) * 0.08);
+  float nodeY2 = mix(botY, topY, 0.56 + (h2 - 0.5) * 0.10);
+  float node1 = exp(-(pow(abs(dx) / (halfW * 1.18), 1.6) + pow((p.y - nodeY1) / 0.0125, 2.0)));
+  float node2 = exp(-(pow(abs(dx) / (halfW * 0.92), 1.6) + pow((p.y - nodeY2) / 0.0095, 2.0))) * 0.55;
+  return vec2(core, (node1 + node2) * vMask);
 }
 
 void main() {
@@ -219,54 +245,58 @@ void main() {
       float sy = y;
       vec2 sp = vec2(sx, sy);
 
-      // Tight high-altitude diffuse crimson saucer halo crown framed cleanly inside dark upper mesosphere
-      float crownX = sx / 0.21;
-      float crownY = (sy - 0.355) / 0.038;
+      // Delicate high-altitude diffuse saucer halo crowning the primary asymmetric jellyfish core
+      float crownX = (sx - 0.018) / 0.165;
+      float crownY = (sy - 0.376) / 0.028;
       float crownHalo = exp(-(crownX * crownX + crownY * crownY));
 
-      // Subtle dark-ruby ionospheric blush strictly localized around the sprite cluster
-      float localBlush = exp(-((sx / 0.30) * (sx / 0.30) + ((sy - 0.29) / 0.09) * ((sy - 0.29) / 0.09)));
+      // Subtle localized ionospheric ruby blush strictly enveloping the dendritic cluster
+      float localBlush = exp(-(((sx - 0.005) / 0.25) * ((sx - 0.005) / 0.25) + ((sy - 0.285) / 0.082) * ((sy - 0.285) / 0.082)));
 
-      // 9 razor-crisp jellyfish/columniform sprite plasma streamers framed completely beneath dark zenith
-      vec2 c0 = spriteColumn(sp, -0.155, 0.315, 0.165, 0.0052, 1.1, uTime);
-      vec2 c1 = spriteColumn(sp, -0.102, 0.340, 0.150, 0.0066, 2.3, uTime);
-      vec2 c2 = spriteColumn(sp, -0.052, 0.362, 0.138, 0.0078, 3.7, uTime);
-      vec2 c3 = spriteColumn(sp, -0.006, 0.376, 0.130, 0.0086, 5.1, uTime);
-      vec2 c4 = spriteColumn(sp,  0.034, 0.366, 0.138, 0.0076, 6.4, uTime);
-      vec2 c5 = spriteColumn(sp,  0.082, 0.346, 0.150, 0.0068, 7.9, uTime);
-      vec2 c6 = spriteColumn(sp,  0.130, 0.326, 0.162, 0.0056, 9.2, uTime);
-      vec2 c7 = spriteColumn(sp,  0.178, 0.302, 0.175, 0.0046, 10.6, uTime);
-      vec2 c8 = spriteColumn(sp, -0.026, 0.352, 0.145, 0.0044, 12.1, uTime);
+      // Organic asymmetric Catatumbo sprite cluster: 1 dramatic jellyfish core + staggered satellite tendrils
+      vec2 c0 = spriteColumn(sp,  0.022, 0.394, 0.124, 0.0033, 5.1, uTime);
+      vec2 c1 = spriteColumn(sp,  0.004, 0.378, 0.132, 0.0026, 3.7, uTime);
+      vec2 c2 = spriteColumn(sp,  0.044, 0.368, 0.136, 0.0027, 6.4, uTime);
+      vec2 c3 = spriteColumn(sp, -0.021, 0.354, 0.142, 0.0022, 12.1, uTime);
+      vec2 c4 = spriteColumn(sp,  0.068, 0.344, 0.152, 0.0021, 7.9, uTime);
+      // Staggered left sub-cluster separated by natural dark mesospheric gap
+      vec2 c5 = spriteColumn(sp, -0.098, 0.358, 0.144, 0.0028, 2.3, uTime);
+      vec2 c6 = spriteColumn(sp, -0.126, 0.326, 0.162, 0.0020, 1.1, uTime);
+      vec2 c7 = spriteColumn(sp, -0.078, 0.332, 0.156, 0.0018, 14.3, uTime);
+      // Faint trailing far-right needles
+      vec2 c8 = spriteColumn(sp,  0.118, 0.322, 0.166, 0.0019, 9.2, uTime);
+      vec2 c9 = spriteColumn(sp,  0.154, 0.298, 0.178, 0.0018, 10.6, uTime);
 
       float filamentSum =
-        c0.x * 0.62 + c1.x * 0.85 + c2.x * 1.05 + c3.x * 1.25 +
-        c4.x * 1.12 + c5.x * 0.92 + c6.x * 0.78 + c7.x * 0.56 + c8.x * 0.95;
+        c0.x * 1.32 + c1.x * 1.08 + c2.x * 1.02 + c3.x * 0.86 + c4.x * 0.74 +
+        c5.x * 0.96 + c6.x * 0.64 + c7.x * 0.58 + c8.x * 0.62 + c9.x * 0.46;
       float headSum =
-        c0.y * 0.55 + c1.y * 0.82 + c2.y * 1.05 + c3.y * 1.28 +
-        c4.y * 1.10 + c5.y * 0.88 + c6.y * 0.72 + c7.y * 0.48 + c8.y * 0.90;
+        c0.y * 1.35 + c1.y * 1.02 + c2.y * 0.96 + c3.y * 0.78 + c4.y * 0.68 +
+        c5.y * 0.92 + c6.y * 0.58 + c7.y * 0.52 + c8.y * 0.55 + c9.y * 0.42;
 
-      // High-frequency fine plasma hair filaments modulating the streamer bundle
-      float fineWarp = (fbm2(vec2(sx * 18.0, sy * 10.0)) - 0.5) * 0.035;
-      float fineHair = pow(1.0 - abs(fbm2(vec2((sx + fineWarp) * 68.0, sy * 4.8 + uTime * 0.15)) * 2.0 - 1.0), 4.2);
-      float hairEnv = exp(-(sx * sx) / 0.018) * smoothstep(0.13, 0.22, sy) * smoothstep(0.37, 0.26, sy);
+      // High-frequency fine capillary hair filaments fraying beneath the jellyfish core
+      float fineWarp = (fbm2(vec2(sx * 24.0, sy * 14.0)) - 0.5) * 0.026;
+      float fineHair = pow(1.0 - abs(fbm2(vec2((sx + fineWarp) * 104.0, sy * 6.2 + uTime * 0.18)) * 2.0 - 1.0), 5.6);
+      float hairEnv = (exp(-pow((sx - 0.02) / 0.09, 2.0)) + 0.55 * exp(-pow((sx + 0.10) / 0.055, 2.0)))
+        * smoothstep(0.125, 0.21, sy) * smoothstep(0.35, 0.23, sy);
 
-      float totalStreamers = filamentSum * (0.74 + 0.42 * fineHair) + fineHair * hairEnv * 0.58;
+      float totalStreamers = filamentSum * (0.82 + 0.34 * fineHair) + fineHair * hairEnv * 0.44;
 
       // Deep nitrogen-crimson palette (linear RGB — razor crisp against pitch-black mesosphere)
       vec3 tendrilBruise = vec3(0.085, 0.0022, 0.0095);
-      vec3 spriteCrimson = vec3(0.92, 0.0075, 0.024);
-      vec3 plasmaCore = vec3(2.85, 0.028, 0.076);
-      vec3 headHot = vec3(3.65, 0.20, 0.29);
+      vec3 spriteCrimson = vec3(0.95, 0.0075, 0.024);
+      vec3 plasmaCore = vec3(2.95, 0.028, 0.076);
+      vec3 headHot = vec3(3.75, 0.22, 0.30);
 
-      float heightRatio = smoothstep(0.14, 0.32, sy);
+      float heightRatio = smoothstep(0.14, 0.33, sy);
       vec3 streamerCol = mix(tendrilBruise, spriteCrimson, heightRatio);
-      streamerCol = mix(streamerCol, plasmaCore, smoothstep(0.24, 0.35, sy) * clamp(uSpriteIntensity, 0.0, 1.0) * 0.85);
+      streamerCol = mix(streamerCol, plasmaCore, smoothstep(0.24, 0.36, sy) * clamp(uSpriteIntensity, 0.0, 1.0) * 0.88);
 
       vec3 spriteLight =
-        streamerCol * totalStreamers * (uSpriteIntensity * 2.05 + uSpriteAfterglow * 0.34) +
-        headHot * pow(clamp(headSum, 0.0, 1.4), 1.45) * uSpriteIntensity * 0.95 +
-        spriteCrimson * crownHalo * (uSpriteIntensity * 0.62 + uSpriteAfterglow * 0.24) +
-        tendrilBruise * localBlush * (uSpriteIntensity * 0.34 + uSpriteAfterglow * 0.20);
+        streamerCol * totalStreamers * (uSpriteIntensity * 2.25 + uSpriteAfterglow * 0.38) +
+        headHot * pow(clamp(headSum, 0.0, 1.4), 1.55) * uSpriteIntensity * 0.88 +
+        spriteCrimson * crownHalo * (uSpriteIntensity * 0.46 + uSpriteAfterglow * 0.20) +
+        tendrilBruise * localBlush * (uSpriteIntensity * 0.26 + uSpriteAfterglow * 0.16);
 
       // Storm anvil cleanly occludes only the lowest sprite streamer roots
       float spriteOcclusion = 1.0 - cloudDensity * smoothstep(0.21, 0.12, sy) * 0.9;

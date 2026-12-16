@@ -216,17 +216,26 @@ export class StormRig {
   private triggerAutonomousEvent(scrollProgress: number): void {
     const inActOne = scrollProgress < 0.33;
     const inActTwo = scrollProgress >= 0.33 && scrollProgress < 0.72;
+    const inActThree = scrollProgress > 0.78;
 
-    const minDelay = inActTwo ? 2.2 : inActOne ? 4.5 : 5.5;
-    const maxDelay = inActTwo ? 4.8 : inActOne ? 9.0 : 10.0;
+    const minDelay = inActTwo ? 2.2 : inActOne ? 4.5 : 5.8;
+    const maxDelay = inActTwo ? 4.8 : inActOne ? 9.0 : 10.5;
     this.nextEventTimer = minDelay + Math.random() * (maxDelay - minDelay);
 
-    const spriteChance = inActTwo ? 0.42 : 0.3;
+    const spriteChance = inActTwo ? 0.42 : inActThree ? 0.26 : 0.3;
     const azimX = (Math.random() - 0.5) * 1.15;
 
     if (Math.random() < spriteChance) {
-      const strength = inActTwo ? 0.78 + Math.random() * 0.22 : 0.58 + Math.random() * 0.25;
-      this.fireAutonomousSprite(strength, azimX * 0.7);
+      if (inActThree) {
+        // Frame Act III ambient sprites off-center and restrained so dahdor and EMAIL/COPIED stay razor-clear
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const offCenterAzim = side * (0.58 + Math.random() * 0.26);
+        const strength = 0.44 + Math.random() * 0.18;
+        this.fireAutonomousSprite(strength, offCenterAzim);
+      } else {
+        const strength = inActTwo ? 0.78 + Math.random() * 0.22 : 0.58 + Math.random() * 0.25;
+        this.fireAutonomousSprite(strength, azimX * 0.7);
+      }
     } else {
       const strength = inActTwo ? 0.65 + Math.random() * 0.3 : 0.44 + Math.random() * 0.32;
       this.fireSheetFlash(strength, azimX, Math.random() > 0.38);
