@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="dahdor — Subtract before you add. Still carving."
+    />
+    <title>dahdor</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23EAE6DF'/%3E%3Cpath d='M9 6 L23 8 L25 25 L8 26 Z' fill='%23242321'/%3E%3Cline x1='5' y1='21' x2='27' y2='16' stroke='%23D92626' stroke-width='1.5'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <canvas id="webgl-canvas" aria-hidden="true"></canvas>
+
+    <main id="surface-1996" aria-label="dahdor">
+      <h1>dahdor</h1>
+      <p>
+        <a href="https://github.com/dahdor" target="_blank" rel="noopener noreferrer">GitHub</a>
+        &middot;
+        <a href="mailto:dahdxr@gmail.com">Email</a>
+        &middot;
+        <a href="/cv.pdf" target="_blank" rel="noopener noreferrer">CV</a>
+      </p>
+      <hr />
+      <p><em>Subtract before you add.</em></p>
+    </main>
+
+    <canvas id="fissure-canvas" aria-hidden="true"></canvas>
+
+    <button
+      id="skip-to-gallery"
+      type="button"
+      class="skip-affordance"
+      aria-label="Skip directly to gallery"
+    >
+      [skip &rarr; gallery]
+    </button>
+
+    <div id="mobile-fissure-cue" class="mobile-cue" aria-hidden="true">
+      TAP OR SCROLL
+    </div>
+
+    <div id="custom-cursor" class="custom-cursor" aria-hidden="true">
+      <span class="cursor-cross"></span>
+      <span class="cursor-label"></span>
+    </div>
+
+    <div id="scroll-track" class="scroll-track" aria-hidden="true"></div>
+
+    <header id="museum-top-hud" class="museum-top-hud" aria-hidden="true">
+      <div class="hud-left">
+        <span class="hud-brand">DAHDOR</span>
+        <span class="hud-rule"></span>
+        <span id="hud-telemetry" class="hud-telemetry">00/04</span>
+      </div>
+      <div class="hud-right">
+        <button id="btn-sound" type="button" class="hud-btn" aria-pressed="false">
+          SOUND [OFF]
+        </button>
+        <span class="hud-sep" aria-hidden="true">&middot;</span>
+        <button id="btn-replay-1996" type="button" class="hud-btn">
+          [1996]
+        </button>
+      </div>
+    </header>
+
+    <aside id="museum-placard" class="museum-placard" aria-label="Artist information">
+      <div class="placard-meta">
+        <span id="placard-index" class="placard-index">NON FINITO &mdash; 00/04</span>
+        <span id="placard-whisper-feedback" class="placard-feedback" aria-live="polite"></span>
+      </div>
+      <h2 class="placard-wordmark">dahdor</h2>
+      <p class="placard-statement">Subtract before you add. Still carving.</p>
+      <nav class="placard-links" aria-label="Primary links">
+        <a
+          href="https://github.com/dahdor"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="placard-link"
+        >
+          GitHub <span class="link-arrow" aria-hidden="true">&nearr;</span>
+        </a>
+        <span class="placard-dot" aria-hidden="true">&middot;</span>
+        <a
+          id="placard-email"
+          href="mailto:dahdxr@gmail.com"
+          class="placard-link"
+          title="Click to copy email address"
+        >
+          dahdxr@gmail.com
+        </a>
+        <span id="copy-badge" class="copy-badge" aria-live="polite">Copied</span>
+        <span class="placard-dot" aria-hidden="true">&middot;</span>
+        <a
+          href="/cv.pdf"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="placard-link"
+        >
+          CV <span class="link-arrow" aria-hidden="true">&nearr;</span>
+        </a>
+      </nav>
+    </aside>
+
+    <div id="carve-cue" class="carve-cue" aria-hidden="true">
+      <span id="carve-cue-text">SCROLL OR CLICK STONE</span>
+      <span class="carve-cue-bar"><span id="carve-cue-fill"></span></span>
+    </div>
+
+    <section id="fallback-gallery" class="fallback-gallery" hidden aria-label="dahdor gallery">
+      <div class="fallback-inner">
+        <svg
+          class="fallback-monolith"
+          viewBox="0 0 240 360"
+          role="img"
+          aria-label="Unfinished basalt monolith silhouette"
+        >
+          <polygon
+            points="78,34 156,48 184,122 172,228 194,284 188,322 52,322 58,248 48,148"
+            fill="#242321"
+          />
+          <polygon
+            points="78,34 156,48 140,210 66,204"
+            fill="#2E2D2A"
+          />
+          <polygon
+            points="58,248 172,228 194,284 188,322 52,322"
+            fill="#1A1918"
+          />
+          <line
+            x1="44"
+            y1="252"
+            x2="196"
+            y2="216"
+            stroke="#D92626"
+            stroke-width="1.4"
+          />
+          <line
+            x1="34"
+            y1="322"
+            x2="206"
+            y2="322"
+            stroke="#CBC4B8"
+            stroke-width="2"
+          />
+        </svg>
+        <div class="fallback-placard">
+          <p class="placard-index">NON FINITO &mdash; 04/04</p>
+          <h2 class="placard-wordmark">dahdor</h2>
+          <p class="placard-statement">Subtract before you add. Still carving.</p>
+          <nav class="placard-links">
+            <a href="https://github.com/dahdor" target="_blank" rel="noopener noreferrer" class="placard-link">
+              GitHub <span class="link-arrow">&nearr;</span>
+            </a>
+            <span class="placard-dot">&middot;</span>
+            <a href="mailto:dahdxr@gmail.com" class="placard-link">dahdxr@gmail.com</a>
+            <span class="placard-dot">&middot;</span>
+            <a href="/cv.pdf" target="_blank" rel="noopener noreferrer" class="placard-link">
+              CV <span class="link-arrow">&nearr;</span>
+            </a>
+          </nav>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
