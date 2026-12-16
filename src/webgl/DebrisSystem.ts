@@ -59,10 +59,10 @@ export class DebrisSystem {
     this.chipGeo.computeVertexNormals();
 
     this.chipMat = new THREE.MeshStandardMaterial({
-      color: 0xc9c2b6,
-      roughness: 0.9,
+      color: 0xffffff,
+      roughness: 0.82,
       metalness: 0.02,
-      envMapIntensity: 0.65,
+      envMapIntensity: 0.48,
     });
 
     this.chipMesh = new THREE.InstancedMesh(this.chipGeo, this.chipMat, chipCount);
@@ -70,6 +70,7 @@ export class DebrisSystem {
     this.chipMesh.receiveShadow = true;
     this.chipMesh.frustumCulled = false;
 
+    const limestoneTint = new THREE.Color(0xc5beb0);
     for (let i = 0; i < chipCount; i++) {
       this.chips.push({
         active: false,
@@ -84,8 +85,12 @@ export class DebrisSystem {
       this.dummy.scale.set(0, 0, 0);
       this.dummy.updateMatrix();
       this.chipMesh.setMatrixAt(i, this.dummy.matrix);
+      this.chipMesh.setColorAt(i, limestoneTint);
     }
     this.chipMesh.instanceMatrix.needsUpdate = true;
+    if (this.chipMesh.instanceColor) {
+      this.chipMesh.instanceColor.needsUpdate = true;
+    }
     this.group.add(this.chipMesh);
 
     this.dustPositions = new Float32Array(dustCount * 3);
@@ -121,10 +126,13 @@ export class DebrisSystem {
   }
 
   emitCleaveBurst(origin: THREE.Vector3, normal: THREE.Vector3): void {
+    const limestoneTint = new THREE.Color(0xc5beb0);
     const chipsToSpawn = Math.min(this.chips.length, 22);
     for (let i = 0; i < chipsToSpawn; i++) {
-      const c = this.chips[this.chipCursor];
+      const idx = this.chipCursor;
+      const c = this.chips[idx];
       this.chipCursor = (this.chipCursor + 1) % this.chips.length;
+      this.chipMesh.setColorAt(idx, limestoneTint);
 
       c.active = true;
       c.age = 0;
@@ -153,6 +161,9 @@ export class DebrisSystem {
       const s = 0.55 + Math.random() * 1.15;
       c.scale.set(s * (0.7 + Math.random() * 0.6), s * 0.72, s * (0.8 + Math.random() * 0.5));
     }
+    if (this.chipMesh.instanceColor) {
+      this.chipMesh.instanceColor.needsUpdate = true;
+    }
 
     const dustToSpawn = Math.min(this.dusts.length, 16);
     for (let i = 0; i < dustToSpawn; i++) {
@@ -161,39 +172,79 @@ export class DebrisSystem {
 
       d.active = true;
       d.age = 0;
-      d.life = 1.8 + Math.random() * 1.4;
+      d.life = 1.7 + Math.random() * 1.25;
       d.pos.set(
-        origin.x + (Math.random() - 0.5) * 0.6,
-        origin.y + (Math.random() - 0.5) * 0.7,
-        origin.z + (Math.random() - 0.5) * 0.5,
+        origin.x + (Math.random() - 0.5) * 0.55,
+        origin.y + (Math.random() - 0.5) * 0.65,
+        origin.z + (Math.random() - 0.5) * 0.45,
       );
       d.vel.set(
-        normal.x * (0.35 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.4,
-        0.18 + Math.random() * 0.42,
-        normal.z * (0.35 + Math.random() * 0.65) + (Math.random() - 0.5) * 0.4,
+        normal.x * (0.42 + Math.random() * 0.68) + (Math.random() - 0.5) * 0.36,
+        0.16 + Math.random() * 0.38,
+        normal.z * (0.42 + Math.random() * 0.68) + (Math.random() - 0.5) * 0.36,
       );
-      d.baseSize = 1.2 + Math.random() * 1.4;
-      d.maxAlpha = 0.55 + Math.random() * 0.35;
+      d.baseSize = 1.15 + Math.random() * 1.3;
+      d.maxAlpha = 0.58 + Math.random() * 0.28;
     }
   }
 
   emitChalkPuff(worldPos: THREE.Vector3): void {
-    const count = Math.min(this.dusts.length, 7);
+    // Directional mineral dust wisps shearing out from the raw basalt impact point
+    const count = Math.min(this.dusts.length, 9);
     for (let i = 0; i < count; i++) {
       const d = this.dusts[this.dustCursor];
       this.dustCursor = (this.dustCursor + 1) % this.dusts.length;
 
       d.active = true;
       d.age = 0;
-      d.life = 1.0 + Math.random() * 0.55;
-      d.pos.copy(worldPos);
-      d.vel.set(
-        (Math.random() - 0.5) * 0.45,
-        0.18 + Math.random() * 0.32,
-        0.18 + Math.random() * 0.35,
+      d.life = 0.95 + Math.random() * 0.5;
+      d.pos.set(
+        worldPos.x + (Math.random() - 0.5) * 0.08,
+        worldPos.y + (Math.random() - 0.5) * 0.06,
+        worldPos.z + 0.02,
       );
-      d.baseSize = 0.65 + Math.random() * 0.6;
-      d.maxAlpha = 0.52;
+      d.vel.set(
+        0.12 + (Math.random() - 0.35) * 0.55,
+        0.14 + Math.random() * 0.32,
+        0.24 + Math.random() * 0.38,
+      );
+      d.baseSize = 0.58 + Math.random() * 0.58;
+      d.maxAlpha = 0.56;
+    }
+
+    // Tiny sharp dark volcanic basalt micro-chips catching raking light
+    const basaltTint = new THREE.Color(0x3a3733);
+    const glintChips = Math.min(this.chips.length, 6);
+    for (let i = 0; i < glintChips; i++) {
+      const idx = this.chipCursor;
+      const c = this.chips[idx];
+      this.chipCursor = (this.chipCursor + 1) % this.chips.length;
+      this.chipMesh.setColorAt(idx, basaltTint);
+
+      c.active = true;
+      c.age = 0;
+      c.life = 0.95 + Math.random() * 0.55;
+      c.pos.set(
+        worldPos.x + (Math.random() - 0.5) * 0.06,
+        worldPos.y + (Math.random() - 0.5) * 0.06,
+        worldPos.z + 0.03,
+      );
+      c.vel.set(
+        (Math.random() - 0.5) * 1.45,
+        0.75 + Math.random() * 1.15,
+        0.65 + Math.random() * 1.1,
+      );
+      c.rot.set(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+      c.rotVel.set(
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+        (Math.random() - 0.5) * 16,
+      );
+      const s = 0.24 + Math.random() * 0.32;
+      c.scale.set(s * 1.2, s * 0.45, s * 0.85);
+    }
+    if (this.chipMesh.instanceColor) {
+      this.chipMesh.instanceColor.needsUpdate = true;
     }
   }
 

@@ -80,12 +80,13 @@ export function createStencilAtlas(): StencilAtlasResult {
     ctx.filter = 'none';
     ctx.restore();
 
-    // Flip Y for WebGL UV orientation (DataTexture with flipY = false uses top-down rows when mapped inverted).
+    // Flip Y for WebGL UV orientation with inner padding to eliminate mipmap bleed across adjacent strips.
+    const padY = 8 / ATLAS_SIZE;
     slots[label] = {
       uMin: 0.06,
       uMax: 0.94,
-      vMin: 1 - (topPx + STRIP_H) / ATLAS_SIZE,
-      vMax: 1 - topPx / ATLAS_SIZE,
+      vMin: 1 - (topPx + STRIP_H) / ATLAS_SIZE + padY,
+      vMax: 1 - topPx / ATLAS_SIZE - padY,
     };
   });
 

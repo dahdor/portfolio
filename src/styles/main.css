@@ -383,7 +383,7 @@ body.act1-cursor-white .cursor-label {
 }
 
 .museum-placard.is-ambient {
-  opacity: 0.48;
+  opacity: 0.62;
   pointer-events: auto;
   transform: translateY(0);
 }

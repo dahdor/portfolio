@@ -69,7 +69,7 @@ export class ScrollChoreography {
   scrollToShell(shellIndex: number): void {
     const threshold = SHELL_THRESHOLDS[shellIndex];
     if (threshold === undefined) return;
-    const targetProgress = Math.min(1, threshold + 0.045);
+    const targetProgress = shellIndex >= SHELL_THRESHOLDS.length - 1 ? 0.94 : Math.min(1, threshold + 0.05);
     const maxScroll = Math.max(1, this.trackEl.offsetHeight - window.innerHeight);
     const targetY = maxScroll * targetProgress;
 

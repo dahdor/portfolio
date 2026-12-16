@@ -119,7 +119,7 @@ export class MuseumHud {
     this.carveCueText.textContent = state.isMobile
       ? `SWIPE OR TAP STONE — ${state.cleavedCount}/4`
       : `SCROLL OR CLICK STONE — ${state.cleavedCount}/4`;
-    this.carveCueFill.style.width = `${Math.round(Math.min(1, state.scrollProgress / 0.88) * 100)}%`;
+    this.carveCueFill.style.width = `${Math.round(Math.min(1, state.scrollProgress / 0.76) * 100)}%`;
   }
 
   dispose(): void {

@@ -57,7 +57,7 @@ export class Stage {
     z: 7.4,
     fov: 42,
     yOffset: 0,
-    lookY: -0.18,
+    lookY: -0.34,
   };
   private recoilOffset = new THREE.Vector3();
   private recoilVel = new THREE.Vector3();
@@ -126,8 +126,8 @@ export class Stage {
   private applyInitialAct1Camera(): void {
     this.camState.z = this.isMobile ? 7.8 : 7.4;
     this.camState.fov = this.isMobile ? 50 : 42;
-    this.camState.yOffset = this.isMobile ? 0.05 : 0;
-    this.camState.lookY = this.isMobile ? -0.34 : -0.18;
+    this.camState.yOffset = this.isMobile ? 0.05 : -0.02;
+    this.camState.lookY = -0.34;
     this.camera.fov = this.camState.fov;
     this.camera.position.set(0, this.camState.yOffset, this.camState.z);
     this.camera.lookAt(0, this.camState.lookY, 0);
@@ -152,7 +152,7 @@ export class Stage {
   }
 
   triggerFracture(impactNx: number, impactNy: number, onComplete: () => void): void {
-    const targetZ = this.isMobile ? 6.75 : 5.5;
+    const targetZ = this.isMobile ? 6.95 : 6.35;
     const targetFov = this.isMobile ? 48 : 35;
 
     const revealProxy = { t: 0.55 };
@@ -160,6 +160,7 @@ export class Stage {
     gsap.to(this.camState, {
       z: targetZ,
       fov: targetFov,
+      lookY: -0.34,
       duration: 1.35,
       ease: 'power3.out',
       onUpdate: () => {
@@ -179,8 +180,9 @@ export class Stage {
 
   enterGalleryImmediate(toNonFinito: boolean): void {
     gsap.killTweensOf(this.camState);
-    this.camState.z = this.isMobile ? 6.75 : 5.5;
+    this.camState.z = this.isMobile ? 6.95 : 6.35;
     this.camState.fov = this.isMobile ? 48 : 35;
+    this.camState.lookY = -0.34;
     this.camera.fov = this.camState.fov;
     this.camera.updateProjectionMatrix();
     this.lighting.setRevealAmount(1);
@@ -333,8 +335,9 @@ export class Stage {
 
     this.camera.aspect = w / h;
     if (experienceStore.get().phase === 'GALLERY' || experienceStore.get().phase === 'NON_FINITO') {
-      this.camState.z = this.isMobile ? 6.75 : 5.5;
+      this.camState.z = this.isMobile ? 6.95 : 6.35;
       this.camState.fov = this.isMobile ? 48 : 35;
+      this.camState.lookY = -0.34;
       this.camera.fov = this.camState.fov;
     }
     this.camera.updateProjectionMatrix();
@@ -396,16 +399,16 @@ export class Stage {
       azimuth = 0;
       elev = 0.06;
     } else if (!state.reducedMotion) {
-      // Restrained museum arc (+/-22 deg) across Acts III-IV + subtle pointer orbit
+      // Choreographed museum orbit: frames each shell squarely before its cleave (notably EGO at +27 deg) and settles at -9 deg for Act IV
       const p = state.scrollProgress;
-      const arcAngle = Math.sin(p * Math.PI * 1.35 - 0.35) * THREE.MathUtils.degToRad(21);
-      const pointerOrbit = this.smoothPointer.x * THREE.MathUtils.degToRad(state.cleavedCount >= 4 ? 5.5 : 3.2);
+      const arcAngle = THREE.MathUtils.degToRad(this.sampleGalleryAzimuthDeg(p));
+      const pointerOrbit = this.smoothPointer.x * THREE.MathUtils.degToRad(state.cleavedCount >= 4 ? 5.2 : 3.0);
       azimuth = arcAngle + pointerOrbit;
-      elev = 0.08 + Math.sin(p * Math.PI) * 0.07 + this.smoothPointer.y * 0.045;
+      elev = 0.065 + Math.sin(p * Math.PI) * 0.055 + this.smoothPointer.y * 0.04;
 
       // Quiet sculptural drift in Act IV
       if (state.cleavedCount >= 4) {
-        this.idleDriftAngle = Math.sin(elapsed * 0.32) * 0.055;
+        this.idleDriftAngle = Math.sin(elapsed * 0.32) * 0.045;
       } else {
         this.idleDriftAngle *= Math.max(0, 1 - dt * 4);
       }
@@ -448,6 +451,29 @@ export class Stage {
     this.renderer.render(this.scene, this.camera);
     this.filmPass.render(this.renderer, elapsed);
   };
+
+  private sampleGalleryAzimuthDeg(p: number): number {
+    const keys: ReadonlyArray<[number, number]> = [
+      [0.0, -5],
+      [0.14, 10],
+      [0.34, -17],
+      [0.52, 5],
+      [0.71, 27],
+      [0.91, -9],
+      [1.0, -9],
+    ];
+    const clamped = Math.max(0, Math.min(1, p));
+    for (let i = 0; i < keys.length - 1; i++) {
+      const [t0, v0] = keys[i];
+      const [t1, v1] = keys[i + 1];
+      if (clamped <= t1) {
+        const u = Math.max(0, Math.min(1, (clamped - t0) / Math.max(1e-5, t1 - t0)));
+        const s = u * u * (3 - 2 * u);
+        return v0 + (v1 - v0) * s;
+      }
+    }
+    return -9;
+  }
 
   dispose(): void {
     this.isDisposed = true;

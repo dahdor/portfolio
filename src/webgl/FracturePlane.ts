@@ -8,9 +8,13 @@ interface Vec2 {
 
 interface ShardRuntime {
   mesh: THREE.Mesh;
+  basePos: THREE.Vector3;
+  crackOffset: THREE.Vector3;
+  crackTilt: THREE.Vector3;
   vel: THREE.Vector3;
   rotVel: THREE.Vector3;
   delay: number;
+  released: boolean;
   active: boolean;
 }
 
@@ -213,9 +217,13 @@ export class FracturePlane {
 
       this.shards.push({
         mesh,
+        basePos: new THREE.Vector3(cx, cy, planeZ),
+        crackOffset: new THREE.Vector3(),
+        crackTilt: new THREE.Vector3(),
         vel: new THREE.Vector3(),
         rotVel: new THREE.Vector3(),
         delay: 0,
+        released: false,
         active: false,
       });
     });
@@ -240,9 +248,11 @@ export class FracturePlane {
     const ix = (impactNx - 0.5) * 4.2;
     const iy = (0.5 - impactNy) * 2.6;
 
+    const holdDuration = 0.11;
+
     for (let i = 0; i < this.shards.length; i++) {
       const shard = this.shards[i];
-      const p = shard.mesh.position;
+      const p = shard.basePos;
       const dx = p.x - ix;
       const dy = p.y - iy;
       const dist = Math.hypot(dx, dy);
@@ -250,20 +260,32 @@ export class FracturePlane {
       const dirY = dist > 0.05 ? dy / dist : Math.sin(i * 1.9);
 
       const proximity = Math.max(0, 1 - dist / 4.2);
-      shard.delay = (1 - proximity) * 0.08;
+      shard.delay = holdDuration + (1 - proximity) * 0.095;
+      shard.released = false;
       shard.active = true;
 
-      const burst = 2.45 + proximity * 3.1;
+      // In-place structural crack separation during the 110ms hold so visitors see the 1996 page split into 3D tiles
+      const crackGap = 0.022 + proximity * 0.024;
+      const zStagger = ((i % 5) - 2) * 0.014;
+      shard.crackOffset.set(dirX * crackGap, dirY * crackGap * 0.85, zStagger);
+      shard.crackTilt.set(
+        dirY * (0.025 + proximity * 0.02),
+        -dirX * (0.028 + proximity * 0.02),
+        ((i % 2 === 0 ? 1 : -1) * 0.015),
+      );
+
+      // Gentler ~0.65x initial radial impulse so text-bearing slabs tumble legibly across the emerging monolith
+      const burst = (2.45 + proximity * 3.1) * 0.64;
       shard.vel.set(
-        dirX * burst + (Math.random() - 0.5) * 0.9,
-        dirY * burst * 0.62 + 0.95 + proximity * 0.85,
-        (0.65 + proximity * 1.4) * (i % 3 === 0 ? 1 : -0.65),
+        dirX * burst + (Math.random() - 0.5) * 0.6,
+        dirY * burst * 0.58 + 0.65 + proximity * 0.55,
+        (0.45 + proximity * 0.95) * (i % 3 === 0 ? 1 : -0.62),
       );
 
       shard.rotVel.set(
-        (Math.random() - 0.5) * 5.8 + dirY * 2.4,
-        (Math.random() - 0.5) * 5.4 - dirX * 2.4,
-        (Math.random() - 0.5) * 4.2,
+        (Math.random() - 0.5) * 4.2 + dirY * 1.85,
+        (Math.random() - 0.5) * 3.9 - dirX * 1.85,
+        (Math.random() - 0.5) * 3.1,
       );
     }
   }
@@ -272,22 +294,32 @@ export class FracturePlane {
     if (!this.isAnimating) return;
     this.elapsed += dt;
 
-    // Ramp flat emissive white down to physical PBR lighting in first 220ms
+    // Ramp flat emissive white down so recessed fracture edges catch raking studio light during the 110ms crack hold
     if (this.frontMat) {
-      const k = Math.max(0, 1 - this.elapsed / 0.24);
+      const k = Math.max(0, 1 - this.elapsed / 0.30);
       this.frontMat.emissiveIntensity = 0.92 * k * k;
     }
 
     let remaining = 0;
-    const gravity = -18.5;
+    const gravity = -14.2;
 
     for (let i = 0; i < this.shards.length; i++) {
       const s = this.shards[i];
       if (!s.active) continue;
 
       if (this.elapsed < s.delay) {
+        const holdT = Math.min(1, this.elapsed / Math.max(0.01, s.delay));
+        const eased = 1 - Math.pow(1 - holdT, 2.4);
+        s.mesh.position.copy(s.basePos).addScaledVector(s.crackOffset, eased);
+        s.mesh.rotation.set(s.crackTilt.x * eased, s.crackTilt.y * eased, s.crackTilt.z * eased);
         remaining++;
         continue;
+      }
+
+      if (!s.released) {
+        s.released = true;
+        s.mesh.position.copy(s.basePos).add(s.crackOffset);
+        s.mesh.rotation.set(s.crackTilt.x, s.crackTilt.y, s.crackTilt.z);
       }
 
       s.vel.y += gravity * dt;
@@ -296,7 +328,7 @@ export class FracturePlane {
       s.mesh.rotation.y += s.rotVel.y * dt;
       s.mesh.rotation.z += s.rotVel.z * dt;
 
-      if (s.mesh.position.y < -4.8 || this.elapsed > 1.28) {
+      if (s.mesh.position.y < -4.8 || this.elapsed > 1.48) {
         s.active = false;
         s.mesh.visible = false;
       } else {

@@ -46,22 +46,25 @@ export class FissureOverlay {
 
   private buildFaultGeometry(): void {
     // Diagonal architectural fracture passing cleanly below the 1996 text & <hr>
-    const segments = 26;
+    const isNarrow = window.innerWidth <= 720;
+    const segments = isNarrow ? 18 : 26;
+    const jitterScale = isNarrow ? 0.55 : 1.0;
     const pts: FaultPoint[] = [];
 
-    const startY = window.innerWidth <= 720 ? 0.56 : 0.62;
-    const endY = window.innerWidth <= 720 ? 0.34 : 0.22;
+    const startY = isNarrow ? 0.56 : 0.62;
+    const endY = isNarrow ? 0.34 : 0.22;
 
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
       const nx = t;
       const baseY = startY + (endY - startY) * t;
-      const jitter =
+      const rawJitter =
         i === 0 || i === segments
           ? 0
           : Math.sin(i * 2.35) * 0.017 +
             Math.cos(i * 5.1) * 0.009 +
             Math.sin(i * 9.7) * 0.0045;
+      const jitter = rawJitter * jitterScale;
       pts.push({ nx, ny: Math.max(0.18, Math.min(0.86, baseY + jitter)) });
     }
     this.normalizedFault = pts;
@@ -88,9 +91,11 @@ export class FissureOverlay {
       y: p.ny * this.height,
     }));
 
-    // Subtle secondary micro-hairline offshoots along the main fault
-    const indices = [6, 12, 18, 21];
-    this.branches = indices.map((idx, bIdx) => {
+    // Subtle secondary micro-hairline offshoots scaled proportionally to segment count
+    const lastSeg = Math.max(1, this.faultPx.length - 1);
+    const branchFractions = [0.23, 0.46, 0.69, 0.81];
+    this.branches = branchFractions.map((frac, bIdx) => {
+      const idx = Math.max(1, Math.min(lastSeg - 1, Math.round(frac * lastSeg)));
       const origin = this.faultPx[idx];
       const dir = bIdx % 2 === 0 ? 1 : -1;
       const len = Math.min(this.width, this.height) * (0.045 + (bIdx % 3) * 0.016);

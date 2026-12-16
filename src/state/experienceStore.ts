@@ -3,7 +3,7 @@ export type ExperiencePhase = 'ACT_1996' | 'FRACTURING' | 'GALLERY' | 'NON_FINIT
 export type ShellName = 'NOISE' | 'HYPE' | 'BLOAT' | 'EGO';
 
 export const SHELL_NAMES: readonly ShellName[] = ['NOISE', 'HYPE', 'BLOAT', 'EGO'] as const;
-export const SHELL_THRESHOLDS: readonly number[] = [0.18, 0.42, 0.66, 0.88] as const;
+export const SHELL_THRESHOLDS: readonly number[] = [0.16, 0.36, 0.56, 0.76] as const;
 
 export interface ExperienceState {
   phase: ExperiencePhase;
