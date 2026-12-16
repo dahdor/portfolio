@@ -19,12 +19,14 @@ export function createRoraimaGeometry(segments: number): BufferGeometry {
   const vertsPerSide = segments + 1;
   const vertexCount = vertsPerSide * vertsPerSide;
 
-  const minX = -32;
-  const maxX = 32;
-  const minZ = -36;
-  const maxZ = 28;
-  const spanX = maxX - minX;
-  const spanZ = maxZ - minZ;
+  // Nonlinear axis warp packs higher resolution across Roraima's prow & summit while extending
+  // the buried lower talus skirt out to ±54 units so wide mobile angles never expose a mesh edge.
+  const warpAxis = (u: number, center: number, innerHalf: number, outerHalf: number): number => {
+    const s = u * 2 - 1;
+    const absS = Math.abs(s);
+    const extra = absS > 0.72 ? Math.pow((absS - 0.72) / 0.28, 2.2) * (outerHalf - innerHalf) : 0;
+    return center + Math.sign(s) * (absS * innerHalf + extra);
+  };
 
   const positions = new Float32Array(vertexCount * 3);
   const normals = new Float32Array(vertexCount * 3);
@@ -38,11 +40,11 @@ export function createRoraimaGeometry(segments: number): BufferGeometry {
 
   for (let iz = 0; iz <= segments; iz++) {
     const vz = iz / segments;
-    const baseZ = minZ + vz * spanZ;
+    const baseZ = warpAxis(vz, -4, 24, 54);
 
     for (let ix = 0; ix <= segments; ix++) {
       const vx = ix / segments;
-      const baseX = minX + vx * spanX;
+      const baseX = warpAxis(vx, 0, 24, 54);
       const idx = iz * vertsPerSide + ix;
 
       // 1-pass deterministic perimeter relaxation pulls vertices smoothly toward the cliff face,
@@ -67,12 +69,16 @@ export function createRoraimaGeometry(segments: number): BufferGeometry {
       }
 
       const sample = sampleTepuiFull(x, z);
-      const normalEps = sample.sdf > -0.6 && sample.sdf < CLIFF_BAND_WIDTH + 0.6 ? 0.14 : 0.07;
+      const normalEps = sample.sdf > -0.6 && sample.sdf < CLIFF_BAND_WIDTH + 0.6 ? 0.14 : 0.08;
       const [nx, ny, nz] = sampleTepuiNormal(x, z, normalEps);
+
+      // Sink far skirt smoothly beneath the cloud deck so no hard terrain boundary ever appears.
+      const radialFromCenter = Math.hypot(x, z + 4);
+      const skirtDrop = smoothstep(28, 48, radialFromCenter) * 3.5;
 
       const p3 = idx * 3;
       positions[p3] = x;
-      positions[p3 + 1] = sample.height;
+      positions[p3 + 1] = sample.height - skirtDrop;
       positions[p3 + 2] = z;
 
       normals[p3] = nx;
@@ -127,57 +133,59 @@ interface DistantMesaSpec {
 }
 
 const DISTANT_MESA_POLYGON: ReadonlyArray<readonly [number, number]> = [
-  [0.0, 1.05],
-  [0.88, 0.42],
-  [0.95, -0.58],
-  [0.18, -1.02],
-  [-0.86, -0.68],
-  [-0.94, 0.32],
+  [0.12, 1.04],
+  [0.86, 0.56],
+  [1.02, -0.18],
+  [0.74, -0.82],
+  [0.08, -1.04],
+  [-0.78, -0.76],
+  [-1.0, -0.08],
+  [-0.68, 0.72],
 ];
 
 const DISTANT_MESAS: ReadonlyArray<DistantMesaSpec> = [
-  // Kukenán-tepui silhouette behind Roraima in Act 1
+  // Kukenán-tepui silhouette flanking left horizon in Act 1
   {
-    centerX: -52,
-    centerZ: -68,
-    baseY: -0.5,
-    summitHeight: 9.6,
-    scaleX: 16.5,
-    scaleZ: 12.5,
-    rotation: 0.42,
+    centerX: -92,
+    centerZ: -46,
+    baseY: -0.4,
+    summitHeight: 9.2,
+    scaleX: 21.0,
+    scaleZ: 14.5,
+    rotation: 0.36,
     seedOffset: 11.3,
   },
-  // Yuruaní-tepui silhouette far right-back in Act 1
+  // Yuruaní-tepui faint silhouette far right-back in Act 1
   {
-    centerX: 58,
-    centerZ: -88,
-    baseY: -0.8,
-    summitHeight: 8.9,
-    scaleX: 14.0,
-    scaleZ: 11.0,
-    rotation: -0.64,
+    centerX: -12,
+    centerZ: -116,
+    baseY: -0.9,
+    summitHeight: 8.6,
+    scaleX: 16.5,
+    scaleZ: 12.0,
+    rotation: -0.52,
     seedOffset: 27.9,
   },
-  // Far left horizon Kukenán-tepui flanking Act 3 summit vista
+  // Far left outer-third Kukenán-tepui flanking Act 3 summit vista (clear of center wordmark)
   {
-    centerX: -52,
-    centerZ: 96,
-    baseY: -0.5,
-    summitHeight: 9.8,
+    centerX: -36,
+    centerZ: 126,
+    baseY: -0.9,
+    summitHeight: 9.1,
     scaleX: 20.5,
     scaleZ: 13.5,
-    rotation: 0.22,
+    rotation: 0.24,
     seedOffset: 43.1,
   },
-  // Far right distant mist-veiled mesa anchoring Act 3 horizon asymmetrically
+  // Far right outer-third mist-veiled mesa anchoring Act 3 horizon asymmetrically
   {
-    centerX: 68,
-    centerZ: 132,
+    centerX: 94,
+    centerZ: 114,
     baseY: -1.1,
-    summitHeight: 8.1,
-    scaleX: 14.5,
-    scaleZ: 10.5,
-    rotation: -0.44,
+    summitHeight: 8.4,
+    scaleX: 17.5,
+    scaleZ: 12.0,
+    rotation: -0.38,
     seedOffset: 61.7,
   },
 ];
@@ -189,30 +197,32 @@ function sampleDistantMesa(lx: number, lz: number, spec: DistantMesaSpec): { h: 
   const rz = (lx * s + lz * c) / spec.scaleZ;
 
   const baseD = polygonSDF2D(rx, rz, DISTANT_MESA_POLYGON);
-  const warp = fbm2D(rx * 2.1 + spec.seedOffset, rz * 2.1 - spec.seedOffset, 2) * 0.16;
+  const warp = fbm2D(rx * 2.4 + spec.seedOffset, rz * 2.4 - spec.seedOffset, 2) * 0.11;
   const d = (baseD + warp) * ((spec.scaleX + spec.scaleZ) * 0.5);
 
-  const rim = Math.exp(-((d / 1.4) * (d / 1.4)));
-  const cliffW = 2.4;
+  const rim = Math.exp(-((d / 0.95) * (d / 0.95)));
+  const cliffW = 1.35;
   let h: number;
 
   if (d < 0) {
-    const topNoise = fbm2D(rx * 3.0 + spec.seedOffset, rz * 3.0, 2) * 0.35;
-    h = spec.summitHeight + topNoise;
+    const rawBench = fbm2D(rx * 2.8 + spec.seedOffset, rz * 2.8, 2) * 0.5 + 0.5;
+    const flatTerrace = Math.floor(rawBench * 2.0) * 0.12;
+    h = spec.summitHeight + flatTerrace;
   } else if (d <= cliffW) {
-    const t = smoothstep(0, 1, Math.pow(d / cliffW, 0.68));
-    h = spec.summitHeight * (1 - t) + CLIFF_BASE_Y * 0.9 * t;
+    const t = smoothstep(0, 1, Math.pow(d / cliffW, 0.58));
+    const strata = Math.sin(t * 14.0) * 0.08 * Math.sin(t * Math.PI);
+    h = spec.summitHeight * (1 - t) + CLIFF_BASE_Y * 0.88 * t + strata;
   } else {
     const out = d - cliffW;
-    const gullies = (ridgedNoise2D(rx * 3.2, rz * 3.2, 2) - 0.5) * 0.45 * Math.exp(-out * 0.12);
-    h = CLIFF_BASE_Y * 0.9 * Math.exp(-0.13 * out) - 0.8 + gullies;
+    const gullies = (ridgedNoise2D(rx * 3.8, rz * 3.8, 2) - 0.5) * 0.52 * Math.exp(-out * 0.14);
+    h = CLIFF_BASE_Y * 0.88 * Math.exp(-0.15 * out) - 0.85 + gullies;
   }
 
   return { h: h + spec.baseY, rim };
 }
 
 export function createDistantMesasGeometry(): BufferGeometry {
-  const segs = 56;
+  const segs = 72;
   const vSide = segs + 1;
   const vertsPerMesa = vSide * vSide;
   const indicesPerMesa = segs * segs * 6;

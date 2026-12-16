@@ -12,36 +12,36 @@ export interface CloudLayerConfig {
 
 export const CLOUD_LAYER_CONFIGS: ReadonlyArray<CloudLayerConfig> = [
   {
-    height: 0.15,
-    size: 280,
-    opacity: 0.96,
-    speed: 0.72,
+    height: 0.65,
+    size: 300,
+    opacity: 0.98,
+    speed: 0.65,
     density: 1.0,
-    noiseScale: 0.024,
+    noiseScale: 0.036,
     renderOrder: 1,
   },
   {
-    height: 1.15,
-    size: 255,
-    opacity: 0.72,
-    speed: 1.08,
-    density: 0.82,
-    noiseScale: 0.032,
+    height: 1.75,
+    size: 270,
+    opacity: 0.84,
+    speed: 1.05,
+    density: 0.88,
+    noiseScale: 0.048,
     renderOrder: 2,
   },
   {
-    height: 2.15,
-    size: 220,
-    opacity: 0.42,
-    speed: 1.52,
-    density: 0.62,
-    noiseScale: 0.044,
+    height: 3.1,
+    size: 230,
+    opacity: 0.56,
+    speed: 1.55,
+    density: 0.78,
+    noiseScale: 0.064,
     renderOrder: 3,
   },
 ];
 
 export function createCloudLayerGeometry(size: number, height: number): BufferGeometry {
-  const segs = 40;
+  const segs = 64;
   const geo = new PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 

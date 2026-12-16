@@ -43,11 +43,11 @@ export class CameraRig {
 
     this.desktopPosCurve = new CatmullRomCurve3(
       [
-        new Vector3(15.5, 2.5, 26.2),
-        new Vector3(21.5, 4.8, 19.2),
-        new Vector3(20.6, 8.2, 4.2),
-        new Vector3(12.2, 11.9, -7.8),
-        new Vector3(0.0, 12.25, -15.6),
+        new Vector3(16.2, 2.9, 26.8),
+        new Vector3(23.8, 5.6, 20.4),
+        new Vector3(25.2, 8.7, 11.4),
+        new Vector3(12.6, 12.6, -2.4),
+        new Vector3(-1.6, 12.15, -1.6),
       ],
       false,
       'centripetal',
@@ -56,11 +56,11 @@ export class CameraRig {
 
     this.desktopTargetCurve = new CatmullRomCurve3(
       [
-        new Vector3(0.5, 7.1, 1.5),
-        new Vector3(0.6, 7.3, 0.2),
-        new Vector3(1.2, 7.6, -1.2),
-        new Vector3(0.0, 9.7, -1.8),
-        new Vector3(0.0, 10.75, 16.0),
+        new Vector3(0.4, 7.0, 1.5),
+        new Vector3(1.6, 7.2, 1.4),
+        new Vector3(1.8, 6.7, 4.4),
+        new Vector3(3.2, 10.6, 8.2),
+        new Vector3(3.8, 13.05, 22.0),
       ],
       false,
       'centripetal',
@@ -69,11 +69,11 @@ export class CameraRig {
 
     this.mobilePosCurve = new CatmullRomCurve3(
       [
-        new Vector3(18.0, 2.3, 32.5),
-        new Vector3(23.5, 4.7, 24.0),
-        new Vector3(23.8, 8.4, 5.2),
-        new Vector3(14.0, 12.1, -8.8),
-        new Vector3(0.0, 12.6, -18.2),
+        new Vector3(24.0, 4.4, 44.5),
+        new Vector3(27.5, 6.2, 26.0),
+        new Vector3(28.0, 8.9, 12.4),
+        new Vector3(13.8, 12.8, -3.2),
+        new Vector3(-1.8, 12.25, -2.4),
       ],
       false,
       'centripetal',
@@ -82,11 +82,11 @@ export class CameraRig {
 
     this.mobileTargetCurve = new CatmullRomCurve3(
       [
-        new Vector3(0.0, 7.4, 1.5),
-        new Vector3(0.0, 7.6, 0.2),
-        new Vector3(0.0, 8.0, -1.0),
-        new Vector3(0.0, 9.6, -2.2),
-        new Vector3(0.0, 10.6, 15.0),
+        new Vector3(0.5, 6.4, 1.0),
+        new Vector3(1.6, 7.0, 1.2),
+        new Vector3(2.2, 6.9, 4.0),
+        new Vector3(3.0, 10.5, 8.0),
+        new Vector3(3.5, 13.55, 22.0),
       ],
       false,
       'centripetal',
@@ -159,12 +159,12 @@ export class CameraRig {
 
   private computeFov(p: number): number {
     if (this.isPortrait) {
-      if (p < 0.34) return lerp(54, 50, p / 0.34);
-      if (p < 0.72) return lerp(50, 46, (p - 0.34) / 0.38);
-      return lerp(46, 54, (p - 0.72) / 0.28);
+      if (p < 0.34) return lerp(58, 52, p / 0.34);
+      if (p < 0.72) return lerp(52, 48, (p - 0.34) / 0.38);
+      return lerp(48, 56, (p - 0.72) / 0.28);
     }
     if (p < 0.34) return lerp(44, 41, p / 0.34);
-    if (p < 0.72) return lerp(41, 37, (p - 0.34) / 0.38);
-    return lerp(37, 46, (p - 0.72) / 0.28);
+    if (p < 0.72) return lerp(41, 38, (p - 0.34) / 0.38);
+    return lerp(38, 46, (p - 0.72) / 0.28);
   }
 }

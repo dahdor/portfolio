@@ -103,7 +103,7 @@ defineExpose({ applyScrollVisuals });
     <div ref="act1Ref" class="act1-cues" aria-hidden="true">
       <span class="cue-left">RORAIMA · 2,810 M</span>
       <span class="cue-right" :class="{ 'is-dimmed': props.hasScannedOnce }">
-        {{ isCoarsePointer ? 'SWIPE · TAP SCAN' : 'SCROLL · HOLD TO SCAN' }}
+        {{ isCoarsePointer ? 'SWIPE UP' : 'SCROLL · HOLD TO SCAN' }}
       </span>
     </div>
 
@@ -211,7 +211,7 @@ defineExpose({ applyScrollVisuals });
   align-items: center;
   justify-content: center;
   padding: 0 calc(var(--hud-inset-x) + 1rem);
-  padding-bottom: 18vh;
+  padding-bottom: 30vh;
   opacity: 0;
   pointer-events: none;
 }
@@ -220,10 +220,10 @@ defineExpose({ applyScrollVisuals });
   position: fixed;
   inset: 0;
   background: radial-gradient(
-    ellipse 62% 38% at 50% 41%,
-    rgba(18, 22, 28, 0.34) 0%,
-    rgba(18, 22, 28, 0.14) 38%,
-    rgba(18, 22, 28, 0) 74%
+    ellipse 58% 42% at 50% 35%,
+    rgba(14, 18, 24, 0.44) 0%,
+    rgba(14, 18, 24, 0.18) 44%,
+    rgba(14, 18, 24, 0) 76%
   );
   pointer-events: none;
 }
@@ -254,12 +254,13 @@ defineExpose({ applyScrollVisuals });
   font-weight: 400;
   font-size: clamp(0.95rem, 1.35vw, 1.15rem);
   letter-spacing: 0.01em;
-  color: var(--ink-secondary);
+  color: rgba(238, 242, 247, 0.84);
+  text-shadow: 0 1px 16px rgba(10, 14, 20, 0.65);
   will-change: transform, opacity;
 }
 
 .summit-links {
-  margin-top: clamp(1.75rem, 3.6vh, 2.75rem);
+  margin-top: clamp(1.6rem, 3.2vh, 2.5rem);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -284,6 +285,7 @@ defineExpose({ applyScrollVisuals });
   font-weight: 500;
   letter-spacing: 0.08em;
   color: var(--ink-primary);
+  text-shadow: 0 1px 12px rgba(10, 14, 20, 0.72);
   transition: color 220ms var(--ease-out-expo);
 }
 
@@ -369,17 +371,24 @@ defineExpose({ applyScrollVisuals });
   }
 
   .summit-stage {
-    padding-bottom: 24vh;
+    padding: 0 1rem 34vh;
   }
 
   .summit-links {
-    margin-top: 1.5rem;
-    gap: 0.25rem 1.35rem;
+    margin-top: 1.45rem;
+    flex-wrap: nowrap;
+    gap: 0 1.05rem;
   }
 
   .summit-link {
     min-height: 44px;
-    font-size: 12px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  .link-email {
+    min-width: 8.4rem;
   }
 
   .colophon {

@@ -7,19 +7,18 @@ void main() {
   float r = length(uv);
   if (r > 0.5) discard;
 
-  // Crisp sub-pixel disc with precision architectural crosshair when ignited
-  float disc = 1.0 - smoothstep(0.24, 0.48, r);
-  float crossX = (1.0 - smoothstep(0.05, 0.11, abs(uv.y))) * (1.0 - smoothstep(0.32, 0.48, abs(uv.x)));
-  float crossY = (1.0 - smoothstep(0.05, 0.11, abs(uv.x))) * (1.0 - smoothstep(0.32, 0.48, abs(uv.y)));
-  float crosshair = max(crossX, crossY) * smoothstep(0.55, 0.85, vEnergy);
-  float shape = max(disc, crosshair * 0.85);
+  // Crisp sub-pixel pinpoint disc
+  float disc = 1.0 - smoothstep(0.18, 0.44, r);
+  float core = 1.0 - smoothstep(0.0, 0.26, r);
+  float shape = mix(disc, max(disc, core), vEnergy);
 
-  vec3 dormantCol = vec3(0.32, 0.37, 0.46);
-  vec3 excitedCol = vec3(1.72, 0.19, 0.24);
-  vec3 color = mix(dormantCol, excitedCol, smoothstep(0.06, 0.78, vEnergy));
+  vec3 dormantCol = vec3(0.36, 0.42, 0.52);
+  vec3 excitedCol = vec3(1.55, 0.14, 0.18);
+  vec3 color = mix(dormantCol, excitedCol, smoothstep(0.08, 0.72, vEnergy));
 
-  float dormantAlpha = mix(0.13, 0.26, vRimWeight);
-  float alpha = mix(dormantAlpha, 0.96, vEnergy) * shape * vDepthFade;
+  // Quiet resting alpha preserves razor-sharp silhouette at rest
+  float dormantAlpha = mix(0.06, 0.135, vRimWeight);
+  float alpha = mix(dormantAlpha, 0.92, vEnergy) * shape * vDepthFade;
   if (alpha < 0.01) discard;
 
   gl_FragColor = vec4(color, alpha);

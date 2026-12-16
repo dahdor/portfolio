@@ -12,6 +12,7 @@ uniform float uLaserIntensity;
 
 varying vec3 vWorldPos;
 varying vec2 vUv;
+varying float vBillow;
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -82,55 +83,66 @@ void main() {
   vec2 wind = vec2(0.016, 0.008) * uTime * uSpeed;
   vec2 p = vWorldPos.xz * uNoiseScale + wind * 8.5;
 
-  // Domain-warped volumetric cloud billows
+  // Domain-warped volumetric cloud billows with sharper cumulus ridges
   vec2 warp = vec2(
     fbmCloud(p + vec2(3.1, 1.7) + wind * 2.2),
     fbmCloud(p + vec2(-2.4, 5.3) - wind * 1.6)
   );
-  float n = fbmCloud(p + (warp - 0.5) * 1.45);
-  float detail = fbmCloud(p * 2.15 - wind * 3.1);
+  float n = fbmCloud(p + (warp - 0.5) * 1.65);
+  float detail = fbmCloud(p * 2.35 - wind * 3.4);
 
   float cliffDist = tepuiPlanformApprox(vWorldPos.xz);
+  float isUpperWisp = smoothstep(2.0, 2.8, uLayerHeight);
 
   // Feather cleanly inside the rock footprint so no hard polygon seam cuts the cliff
-  float rockClearance = smoothstep(-0.4, 2.4, cliffDist);
-  // Orographic cloud buildup swelling +18% around Mount Roraima's lower sheer walls
-  float orographic = exp(-pow((cliffDist - 2.2) / 3.4, 2.0)) * 0.18;
+  float rockClearance = smoothstep(-0.3, mix(2.2, 1.1, isUpperWisp), cliffDist);
+  // Orographic cloud buildup swelling organically around Mount Roraima's lower cliff flanks
+  float orographic = exp(-pow((cliffDist - mix(2.5, 3.8, isUpperWisp)) / mix(3.8, 6.2, isUpperWisp), 2.0)) * mix(0.22, 0.42, isUpperWisp);
 
   float radialDist = length(vWorldPos.xz);
-  float outerFade = 1.0 - smoothstep(78.0, 128.0, radialDist);
+  float outerFade = 1.0 - smoothstep(78.0, 132.0, radialDist);
 
-  float density = smoothstep(0.28, 0.74, n * 0.72 + detail * 0.28 + orographic) * uDensity;
+  float cloudField = n * 0.68 + detail * 0.32 + (vBillow - 0.5) * 0.14 + orographic;
+  // Upper layer forms sculpted drifting wisps curling near cliffs; lower layers form a dense billowing sea
+  float lowCut = mix(0.24, 0.44, isUpperWisp);
+  float highCut = mix(0.72, 0.80, isUpperWisp);
+  float density = smoothstep(lowCut, highCut, cloudField) * uDensity;
+  if (isUpperWisp > 0.5) {
+    float cliffZone = 0.35 + 0.65 * exp(-max(cliffDist - 2.0, 0.0) * 0.055);
+    density *= cliffZone;
+  }
+
   float alpha = density * uOpacity * rockClearance * outerFade;
-
   if (alpha < 0.008) discard;
 
-  // Luminous silver-mist forward scattering toward raking sun & sculpted slate cloud troughs
-  vec3 cloudShadow = vec3(0.034, 0.046, 0.068);
-  vec3 cloudMist = vec3(0.235, 0.278, 0.352);
-  vec3 horizonGlow = vec3(0.552, 0.604, 0.672);
+  // High-contrast sculpted cool slate troughs (#2B3442 sRGB) vs sunlit silver-white billow crests (#CFD8E3 sRGB)
+  vec3 cloudTrough = vec3(0.018, 0.026, 0.044);
+  vec3 cloudBody = vec3(0.165, 0.205, 0.275);
+  vec3 cloudCrest = vec3(0.62, 0.68, 0.76);
 
-  // Sample slightly sunward for pseudo self-shadowing billow crests
-  float sunSample = fbmCloud(p + (warp - 0.5) * 1.45 + normalize(uSunDir.xz) * 0.28);
-  float crestLight = clamp((n - sunSample) * 3.1 + 0.48, 0.0, 1.0);
+  // Directional sunward self-shadowing + 3D vertex billow crest highlight
+  vec2 sunStep = normalize(uSunDir.xz) * 0.42;
+  float sunSample = fbmCloud(p + (warp - 0.5) * 1.65 + sunStep);
+  float ridgeShade = clamp((n - sunSample) * 5.2 + 0.42, 0.0, 1.0);
+  float crestLight = clamp(ridgeShade * 0.74 + vBillow * 0.36 + detail * 0.18 - 0.18, 0.0, 1.0);
 
   vec3 viewDir = normalize(vWorldPos - uCameraPos);
-  float forwardScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 3.0);
+  float forwardScatter = pow(max(dot(viewDir, normalize(uSunDir)), 0.0), 2.8);
 
-  float heightRatio = clamp(uLayerHeight / 2.2, 0.0, 1.0);
-  vec3 baseCol = mix(cloudShadow, cloudMist, clamp(crestLight * 0.72 + heightRatio * 0.36, 0.0, 1.0));
-  baseCol = mix(baseCol, horizonGlow, (forwardScatter * 0.52 + crestLight * 0.25) * (0.45 + 0.55 * heightRatio));
+  float heightRatio = clamp(uLayerHeight / 3.1, 0.0, 1.0);
+  vec3 baseCol = mix(cloudTrough, cloudBody, smoothstep(0.14, 0.66, crestLight + heightRatio * 0.18));
+  baseCol = mix(baseCol, cloudCrest, smoothstep(0.48, 0.92, crestLight * 0.88 + forwardScatter * 0.34 + heightRatio * 0.22));
 
   // Subtle crimson LIDAR under-scatter glow through the mist during low-altitude scan initiation
   float laserBelow = smoothstep(2.8, 0.0, uLaserY) * (0.25 + 0.75 * uLaserIntensity);
   float cliffHalo = exp(-max(cliffDist, 0.0) * 0.12);
-  baseCol += vec3(0.784, 0.018, 0.027) * 0.24 * laserBelow * cliffHalo * density;
+  baseCol += vec3(0.784, 0.018, 0.027) * 0.22 * laserBelow * cliffHalo * density;
 
-  // Soft horizon atmospheric blend
+  // Keep foreground billows crisp and high-contrast; blend smoothly into silver mist only beyond camDist > 48
   float camDist = length(uCameraPos - vWorldPos);
-  float mistBlend = 1.0 - exp(-camDist * 0.0095);
-  vec3 farMist = mix(cloudMist, horizonGlow * 0.78, forwardScatter * 0.65);
-  baseCol = mix(baseCol, farMist, mistBlend * 0.65);
+  float mistBlend = smoothstep(48.0, 145.0, camDist);
+  vec3 farMist = mix(vec3(0.225, 0.268, 0.342), cloudCrest * 0.76, forwardScatter * 0.58);
+  baseCol = mix(baseCol, farMist, mistBlend * 0.68);
 
   gl_FragColor = vec4(baseCol, clamp(alpha, 0.0, 0.96));
 }

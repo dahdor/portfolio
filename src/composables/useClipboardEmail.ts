@@ -27,6 +27,10 @@ export function useClipboardEmail() {
     }
 
     event.preventDefault();
+    // Release pointer-triggered focus so mouse clicks never leave a persistent focus ring or capture Space
+    if (event.detail > 0 && event.currentTarget instanceof HTMLElement) {
+      event.currentTarget.blur();
+    }
     try {
       await navigator.clipboard.writeText(CONTACT_EMAIL);
       clearTimer();

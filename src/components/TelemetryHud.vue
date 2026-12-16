@@ -100,7 +100,11 @@ onBeforeUnmount(() => {
     </div>
   </header>
 
-  <aside class="vernier" :class="{ 'is-scanning': props.isScanning }" aria-hidden="true">
+  <aside
+    class="vernier"
+    :class="{ 'is-scanning': props.isScanning, 'is-summit': props.actIndex === 3 }"
+    aria-hidden="true"
+  >
     <span class="vernier-bound">2,810</span>
     <div ref="vernierTrackEl" class="vernier-track">
       <span
@@ -240,6 +244,7 @@ onBeforeUnmount(() => {
   color: rgba(238, 242, 247, 0.64);
   filter: drop-shadow(0 1px 3px rgba(12, 15, 20, 0.65));
   font-variant-numeric: tabular-nums;
+  transition: opacity 320ms var(--ease-out-expo);
 }
 
 .vernier-track {
@@ -310,10 +315,11 @@ onBeforeUnmount(() => {
   font-weight: 500;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--ink-secondary);
-  background: rgba(22, 25, 31, 0.42);
-  border: 1px solid var(--hairline);
+  color: var(--ink-primary);
+  background: rgba(14, 18, 24, 0.72);
+  border: 1px solid rgba(238, 242, 247, 0.26);
   border-radius: 2px;
+  box-shadow: 0 2px 14px rgba(8, 11, 16, 0.45);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   transition:
@@ -325,8 +331,8 @@ onBeforeUnmount(() => {
 
 .scan-pill:hover {
   color: var(--ink-primary);
-  border-color: var(--hairline-strong);
-  background: rgba(22, 25, 31, 0.62);
+  border-color: rgba(238, 242, 247, 0.44);
+  background: rgba(14, 18, 24, 0.86);
 }
 
 .scan-pill:active {
@@ -368,6 +374,10 @@ onBeforeUnmount(() => {
 
   .vernier {
     right: calc(0.75rem + var(--safe-right));
+  }
+
+  .vernier.is-summit {
+    opacity: 0;
   }
 
   .vernier-bound {

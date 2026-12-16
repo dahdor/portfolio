@@ -60,10 +60,15 @@ function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
 
+function smoothstep01(x: number): number {
+  const t = clamp(x, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 // Fast rise through low cloud deck, lingering cleanly across the 490m vertical quartzite wall & summit
 function scanEase(t: number): number {
   const x = clamp(t, 0, 1);
-  return 1 - Math.pow(1 - x, 1.85);
+  return 1 - Math.pow(1 - x, 1.65);
 }
 
 export class TepuiScene {
@@ -265,6 +270,7 @@ export class TepuiScene {
         uPointerWorld: { value: this.pointerWorld },
         uPointerActive: { value: 0 },
         uPixelRatio: { value: this.dpr },
+        uMaxPointSize: { value: this.isMobile ? 2.6 : 3.2 },
         uStaticReveal: { value: 0 },
       },
     });
@@ -278,9 +284,9 @@ export class TepuiScene {
     this.resizeObserver = new ResizeObserver(this.handleResize);
     this.resizeObserver.observe(this.canvas);
 
-    // Autonomous inaugural LIDAR sweep reveals contour language on arrival (skipped on reduced-motion).
+    // Autonomous inaugural LIDAR sweep settles cleanly back to calm graphite contours by ~1.4s.
     if (!this.reducedMotion) {
-      this.startScanSweep(1.85, 0.72, false);
+      this.startScanSweep(1.1, 0.65, false);
     } else {
       this.scrollProgress = 1.0;
       this.laserY = SUMMIT_ELEVATION_Y;
@@ -408,6 +414,7 @@ export class TepuiScene {
     this.cameraRig.setViewport(width, height);
     this.post.resize(width, height, this.dpr);
     this.lidarMaterial.uniforms.uPixelRatio!.value = this.dpr;
+    this.lidarMaterial.uniforms.uMaxPointSize!.value = this.isMobile ? 2.6 : 3.2;
   };
 
   private updateUniforms(dt: number): void {
@@ -427,14 +434,15 @@ export class TepuiScene {
       const t = this.scanElapsed / this.scanDuration;
       if (t < 1.0) {
         const eased = scanEase(t);
-        const startY = this.scrollProgress > 0.65 ? 3.2 : 0.2;
-        this.laserY = startY + eased * (10.45 - startY);
-        const envelope = Math.sin(clamp(t, 0, 1) * Math.PI);
-        this.laserIntensity = Math.max(envelope * this.scanPeakPower, this.scanPeakPower * 0.72);
+        const startY = this.scrollProgress > 0.72 ? 9.35 : 0.2;
+        this.laserY = startY + eased * (10.65 - startY);
+        const fadeIn = smoothstep01(t / 0.14);
+        const fadeOut = 1 - smoothstep01((t - 0.76) / 0.24);
+        this.laserIntensity = fadeIn * fadeOut * this.scanPeakPower;
         this.laserRadius = 90.0;
-        scanPeakForPost = Math.sin(clamp(t, 0, 1) * Math.PI) * this.scanPeakPower;
+        scanPeakForPost = fadeIn * fadeOut * this.scanPeakPower;
 
-        if (!this.scanCrossedSummit && this.laserY >= 10.05) {
+        if (!this.scanCrossedSummit && this.laserY >= 10.0) {
           this.scanCrossedSummit = true;
           this.callbacks.onSummitCross();
         }
@@ -447,8 +455,8 @@ export class TepuiScene {
         this.callbacks.onScanStateChange(false);
       }
     } else {
-      // Passive pointer elevation slice
-      this.laserIntensity += (0 - this.laserIntensity) * (1 - Math.exp(-5.0 * dt));
+      // Passive pointer elevation slice decays briskly to quiet graphite contours
+      this.laserIntensity += (0 - this.laserIntensity) * (1 - Math.exp(-8.5 * dt));
       const targetY = this.pointerOver
         ? this.passiveLaserY
         : 1.8 + this.scrollProgress * 8.3;

@@ -102,7 +102,7 @@ export class PostPipeline {
         tScene: { value: this.sceneTarget.texture },
         tBloom: { value: this.bloomTargetB.texture },
         uTime: { value: 0 },
-        uBloomStrength: { value: 0.56 },
+        uBloomStrength: { value: 0.42 },
         uScanPeak: { value: 0 },
         uExposure: { value: 1.05 },
       },
@@ -117,7 +117,7 @@ export class PostPipeline {
 
   public setBloomEnabled(enabled: boolean): void {
     this.bloomEnabled = enabled;
-    this.compositeMaterial.uniforms.uBloomStrength!.value = enabled ? 0.56 : 0.0;
+    this.compositeMaterial.uniforms.uBloomStrength!.value = enabled ? 0.42 : 0.0;
   }
 
   public isBloomEnabled(): boolean {

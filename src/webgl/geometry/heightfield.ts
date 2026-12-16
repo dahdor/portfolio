@@ -121,8 +121,8 @@ export function ridgedNoise2D(x: number, z: number, octaves = 3): number {
   return sum / norm;
 }
 
-// Voronoi F2 - F1 cellular edge distance used to carve dihedral quartzite fracture alcoves.
-function voronoiEdge2D(x: number, z: number): number {
+// Voronoi F2 - F1 cellular edge distance + per-cell hash for dihedral fractures & stepped quartzite slabs.
+function voronoiCell2D(x: number, z: number): { edge: number; cellHash: number } {
   const ix = Math.floor(x);
   const iz = Math.floor(z);
   const fx = x - ix;
@@ -130,22 +130,30 @@ function voronoiEdge2D(x: number, z: number): number {
 
   let d1 = 8;
   let d2 = 8;
+  let bestHash = 0;
 
   for (let dz = -1; dz <= 1; dz++) {
     for (let dx = -1; dx <= 1; dx++) {
-      const [ox, oz] = hash2Vec(ix + dx, iz + dz);
+      const cx = ix + dx;
+      const cz = iz + dz;
+      const [ox, oz] = hash2Vec(cx, cz);
       const rx = dx + ox - fx;
       const rz = dz + oz - fz;
       const dist = Math.hypot(rx, rz);
       if (dist < d1) {
         d2 = d1;
         d1 = dist;
+        bestHash = hash2(cx * 3 + 17, cz * 5 - 29);
       } else if (dist < d2) {
         d2 = dist;
       }
     }
   }
-  return d2 - d1;
+  return { edge: d2 - d1, cellHash: bestHash };
+}
+
+function voronoiEdge2D(x: number, z: number): number {
+  return voronoiCell2D(x, z).edge;
 }
 
 export function polygonSDF2D(
@@ -214,32 +222,41 @@ export function sampleTepuiFull(x: number, z: number): TepuiSample {
   let height: number;
 
   if (d < 0) {
-    // Zone A: Flat eroded summit plateau with subtle sedimentary benches & crisp narrow cracks.
-    const benchRaw = fbm2D(x * 0.15, z * 0.15, 3) * 0.5 + 0.5;
-    const steppedBench = Math.floor(benchRaw * 3.0) * 0.08 + smoothstep(0.72, 1.0, (benchRaw * 3.0) % 1) * 0.08;
+    // Zone A: Angular stepped Precambrian quartzite slabs separated by crisp labyrinth fissures.
+    const macroPlate = voronoiCell2D(x * 0.19 + 1.4, z * 0.19 - 0.9);
+    const subPlate = voronoiCell2D(x * 0.42 - 2.3, z * 0.42 + 1.8);
 
-    const labyrinthRaw = ridgedNoise2D(x * 0.36 + 3.1, z * 0.36 - 1.7, 3);
-    const fissure = smoothstep(0.74, 0.94, labyrinthRaw);
-    const fineCrack = smoothstep(0.78, 0.96, ridgedNoise2D(x * 0.82 - 1.4, z * 0.82 + 2.2, 2));
-    crack = clamp(fissure * 0.72 + fineCrack * 0.32, 0, 1);
+    const benchRaw = fbm2D(x * 0.11, z * 0.11, 2) * 0.5 + 0.5;
+    const benchScaled = benchRaw * 3.0;
+    const benchFrac = benchScaled - Math.floor(benchScaled);
+    const steppedBench = (Math.floor(benchScaled) + smoothstep(0.76, 0.96, benchFrac)) * 0.12;
 
-    const rimUplift = 0.09 * Math.exp(-Math.abs(d) * 1.45);
-    const microRelief = fbm2D(x * 0.48, z * 0.48, 2) * 0.032;
-    height = SUMMIT_ELEVATION_Y + steppedBench * 0.45 - crack * 0.14 + rimUplift + microRelief;
+    const plateTier = Math.floor(macroPlate.cellHash * 3.0) * 0.065;
+    const plateInterior = smoothstep(0.05, 0.24, macroPlate.edge);
+    const macroFissure = 1 - smoothstep(0.03, 0.19, macroPlate.edge);
+    const subFissure = 1 - smoothstep(0.03, 0.15, subPlate.edge);
+
+    const ridgeCrack = smoothstep(0.78, 0.95, ridgedNoise2D(x * 0.32 + 3.1, z * 0.32 - 1.7, 2));
+    crack = clamp(macroFissure * 0.78 + subFissure * 0.44 + ridgeCrack * 0.32, 0, 1);
+
+    const rimUplift = 0.08 * Math.exp(-Math.abs(d) * 1.55);
+    const slabHeight = steppedBench + plateTier * plateInterior;
+    const microGrit = fbm2D(x * 0.85, z * 0.85, 2) * 0.008;
+    height = SUMMIT_ELEVATION_Y + slabHeight - crack * 0.15 + rimUplift + microGrit;
   } else if (d <= CLIFF_BAND_WIDTH) {
-    // Zone B: Sheer 490m vertical Precambrian quartzite wall with horizontal strata & vertical fluting.
+    // Zone B: Sheer 490m vertical Precambrian quartzite wall with terraced horizontal strata & vertical fluting.
     const t = clamp(d / CLIFF_BAND_WIDTH, 0, 1);
-    const steep = smoothstep(0, 1, Math.pow(t, 0.72));
+    const steep = smoothstep(0, 1, Math.pow(t, 0.7));
     const baseCliff = lerp(SUMMIT_ELEVATION_Y, CLIFF_BASE_Y, steep);
 
-    const strataPhase = baseCliff * 4.2 + fbm2D(x * 0.18, z * 0.18, 2) * 0.85;
-    const strataLedge = Math.sin(strataPhase) * 0.12 * Math.sin(t * Math.PI);
+    const strataPhase = baseCliff * 4.4 + fbm2D(x * 0.16, z * 0.16, 2) * 0.65;
+    const strataLedge = Math.sin(strataPhase) * 0.11 * Math.sin(t * Math.PI);
 
     const angle = Math.atan2(z + 3.0, x);
-    const fluting = (ridgedNoise2D(Math.cos(angle) * 5.2, Math.sin(angle) * 5.2, 2) - 0.5) * 0.28;
+    const fluting = (ridgedNoise2D(Math.cos(angle) * 5.6, Math.sin(angle) * 5.6, 2) - 0.5) * 0.28;
     const verticalRibs = fluting * Math.sin(t * Math.PI);
 
-    crack = smoothstep(0.65, 0.92, Math.abs(Math.sin(strataPhase * 0.5))) * 0.35;
+    crack = smoothstep(0.65, 0.92, Math.abs(Math.sin(strataPhase * 0.5))) * 0.38;
     height = baseCliff + strataLedge + verticalRibs;
   } else {
     // Zone C: Concave exponential talus apron cascading below the cloud sea with radial gullies.
