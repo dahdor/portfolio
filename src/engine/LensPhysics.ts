@@ -113,8 +113,9 @@ export class LensPhysics {
     if (this.reducedMotion) {
       return [0, 0];
     }
-    let ox = this.worldW * 0.17 * Math.sin(time * 0.42);
-    let oy = this.worldH * 0.058 * Math.sin(time * 0.84);
+    const isPortrait = this.worldW < this.worldH;
+    let ox = this.worldW * (isPortrait ? 0.15 : 0.17) * Math.sin(time * 0.42);
+    let oy = (isPortrait ? this.worldW * 0.028 : this.worldH * 0.058) * Math.sin(time * 0.84);
 
     if (this.isFinePointer && this.pointerActive) {
       ox += (clamp(this.pointerWorld.x, -this.boundX, this.boundX) - ox) * 0.22;
@@ -204,7 +205,7 @@ export class LensPhysics {
     const ly = clamp((worldY - this.pos.y) / ry, -0.92, 0.92);
     const lz = Math.sqrt(Math.max(0.08, 1 - lx * lx - ly * ly));
 
-    this.spawnPulse(lx, ly, lz, 1.0);
+    this.spawnPulse(lx, ly, lz, this.worldW < this.worldH ? 0.65 : 0.92);
 
     if (!this.reducedMotion) {
       const kickLen = Math.hypot(lx, ly);
@@ -310,8 +311,8 @@ export class LensPhysics {
         this.pos.x = sign * this.boundX;
         this.vel.x = -this.vel.x * WALL_RESTITUTION;
         if (impactSpeed > 0.6) {
-          const amp = clamp(impactSpeed / 9.0, 0.25, 1.0);
-          this.spawnPulse(sign * 0.92, 0, 0.39, amp);
+          const amp = clamp(impactSpeed / 11.5, 0.2, 0.62);
+          this.spawnPulse(sign * 0.70, 0, 0.71, amp);
           this.onRicochet?.({
             localNormal: new THREE.Vector3(sign, 0, 0),
             impactSpeed,
@@ -325,8 +326,8 @@ export class LensPhysics {
         this.pos.y = sign * this.boundY;
         this.vel.y = -this.vel.y * WALL_RESTITUTION;
         if (impactSpeed > 0.6) {
-          const amp = clamp(impactSpeed / 9.0, 0.25, 1.0);
-          this.spawnPulse(0, sign * 0.92, 0.39, amp);
+          const amp = clamp(impactSpeed / 11.5, 0.2, 0.62);
+          this.spawnPulse(0, sign * 0.70, 0.71, amp);
           this.onRicochet?.({
             localNormal: new THREE.Vector3(0, sign, 0),
             impactSpeed,

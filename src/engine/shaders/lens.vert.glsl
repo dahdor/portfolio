@@ -52,7 +52,8 @@ vec3 deformSurface(vec3 unitPos, out float rippleEnergy) {
       rippleEnergy += abs(envelope);
     }
   }
-  p += normalize(unitPos) * rippleDisp;
+  float faceMask = smoothstep(0.10, 0.58, abs(unitPos.z));
+  p += vec3(unitPos.xy * (0.22 * faceMask), unitPos.z) * rippleDisp;
   return p;
 }
 
