@@ -16,6 +16,11 @@ const VEINS_VERT = /* glsl */ `
 
 type Polygon = THREE.Vector3[];
 
+interface TaggedFace {
+  points: Polygon;
+  isFissure: boolean;
+}
+
 interface SlabEntry {
   mesh: THREE.Mesh;
   restPosition: THREE.Vector3;
@@ -125,31 +130,32 @@ function buildCapPolygon(points: THREE.Vector3[], outwardNormal: THREE.Vector3):
 }
 
 function slicePolyhedron(
-  faces: Polygon[],
+  faces: TaggedFace[],
   planePoint: THREE.Vector3,
   planeNormal: THREE.Vector3,
-): [Polygon[], Polygon[]] {
+  tagCapAsFissure = true,
+): [TaggedFace[], TaggedFace[]] {
   const n = planeNormal.clone().normalize();
-  const posFaces: Polygon[] = [];
-  const negFaces: Polygon[] = [];
+  const posFaces: TaggedFace[] = [];
+  const negFaces: TaggedFace[] = [];
   const capPointsPos: THREE.Vector3[] = [];
   const capPointsNeg: THREE.Vector3[] = [];
 
   for (const face of faces) {
-    const posPoly = clipPolygonHalfSpace(face, planePoint, n, true, capPointsPos);
-    if (posPoly.length >= 3) posFaces.push(posPoly);
+    const posPoly = clipPolygonHalfSpace(face.points, planePoint, n, true, capPointsPos);
+    if (posPoly.length >= 3) posFaces.push({ points: posPoly, isFissure: face.isFissure });
 
-    const negPoly = clipPolygonHalfSpace(face, planePoint, n, false, capPointsNeg);
-    if (negPoly.length >= 3) negFaces.push(negPoly);
+    const negPoly = clipPolygonHalfSpace(face.points, planePoint, n, false, capPointsNeg);
+    if (negPoly.length >= 3) negFaces.push({ points: negPoly, isFissure: face.isFissure });
   }
 
   if (posFaces.length > 0 && capPointsPos.length >= 3) {
     const capPos = buildCapPolygon(capPointsPos, n.clone().negate());
-    if (capPos.length >= 3) posFaces.push(capPos);
+    if (capPos.length >= 3) posFaces.push({ points: capPos, isFissure: tagCapAsFissure });
   }
   if (negFaces.length > 0 && capPointsNeg.length >= 3) {
     const capNeg = buildCapPolygon(capPointsNeg, n);
-    if (capNeg.length >= 3) negFaces.push(capNeg);
+    if (capNeg.length >= 3) negFaces.push({ points: capNeg, isFissure: tagCapAsFissure });
   }
 
   return [posFaces, negFaces];
@@ -162,16 +168,16 @@ function createAsymmetricBasaltSpire(
   topRadius: number,
   sides: number,
   seed: number,
-): Polygon[] {
+  steppedSummit = false,
+): TaggedFace[] {
   const bottomRing: THREE.Vector3[] = [];
   const topRing: THREE.Vector3[] = [];
   const taper = topRadius / Math.max(baseRadius, 0.001);
 
-  // Strictly convex asymmetric 7-sided cross-section with exact homothetic taper so every side quad is mathematically coplanar
   for (let i = 0; i < sides; i++) {
     const t = -(i / sides) * Math.PI * 2;
-    const jitter = 0.93 + 0.09 * Math.sin(i * 2.1 + seed);
-    const angle = t + Math.sin(i * 1.7 + seed) * 0.05;
+    const jitter = 0.89 + 0.14 * Math.sin(i * 2.35 + seed) + 0.05 * Math.cos(i * 3.7 - seed);
+    const angle = t + Math.sin(i * 1.9 + seed) * 0.065;
     const rb = baseRadius * jitter;
     const rt = rb * taper;
 
@@ -179,30 +185,56 @@ function createAsymmetricBasaltSpire(
     topRing.push(new THREE.Vector3(Math.cos(angle) * rt, yTop, Math.sin(angle) * rt));
   }
 
-  const faces: Polygon[] = [];
-  faces.push([...bottomRing].reverse());
-  faces.push([...topRing]);
+  let faces: TaggedFace[] = [];
+  faces.push({ points: [...bottomRing].reverse(), isFissure: false });
+  faces.push({ points: [...topRing], isFissure: false });
 
   for (let i = 0; i < sides; i++) {
     const next = (i + 1) % sides;
-    faces.push([bottomRing[i], bottomRing[next], topRing[next], topRing[i]]);
+    faces.push({
+      points: [bottomRing[i], bottomRing[next], topRing[next], topRing[i]],
+      isFissure: false,
+    });
   }
 
-  // Dramatic angled brutalist summit shear plane scaled to column height
-  const shearOffset = Math.min(0.52, (yTop - yBottom) * 0.14);
-  const summitNormal = new THREE.Vector3(0.32, 0.92, -0.22).normalize();
-  const [, shearedSpire] = slicePolyhedron(faces, new THREE.Vector3(0, yTop - shearOffset, 0), summitNormal);
-  return shearedSpire.length >= 4 ? shearedSpire : faces;
+  // Primary brutalist geological summit shear (exterior basalt cap, never a fissure wall)
+  const shearOffset = Math.min(0.68, (yTop - yBottom) * 0.15);
+  const summitNormal = new THREE.Vector3(0.38, 0.88, -0.26).normalize();
+  const [, primarySheared] = slicePolyhedron(
+    faces,
+    new THREE.Vector3(0, yTop - shearOffset, 0),
+    summitNormal,
+    false,
+  );
+  if (primarySheared.length >= 4) {
+    faces = primarySheared;
+  }
+
+  // Secondary Tepui counter-bevel shear for sculptural summit ridge asymmetry
+  if (steppedSummit) {
+    const counterNormal = new THREE.Vector3(-0.44, 0.84, 0.31).normalize();
+    const [, counterSheared] = slicePolyhedron(
+      faces,
+      new THREE.Vector3(-0.18, yTop - shearOffset * 0.62, 0.08),
+      counterNormal,
+      false,
+    );
+    if (counterSheared.length >= 4) {
+      faces = counterSheared;
+    }
+  }
+
+  return faces;
 }
 
-function facesToGeometry(faces: Polygon[], shrinkTowardCentroid = 0.014): {
+function facesToGeometry(faces: TaggedFace[], shrinkTowardCentroid = 0.014): {
   geometry: THREE.BufferGeometry;
   centroid: THREE.Vector3;
 } {
   const centroid = new THREE.Vector3();
   let vCount = 0;
   for (const face of faces) {
-    for (const v of face) {
+    for (const v of face.points) {
       centroid.add(v);
       vCount += 1;
     }
@@ -212,26 +244,26 @@ function facesToGeometry(faces: Polygon[], shrinkTowardCentroid = 0.014): {
   const positions: number[] = [];
   const normals: number[] = [];
   const bevelWeights: number[] = [];
+  const fissureWeights: number[] = [];
 
   for (const rawFace of faces) {
     const faceCenter = new THREE.Vector3();
-    for (const v of rawFace) faceCenter.add(v);
-    faceCenter.divideScalar(rawFace.length);
+    for (const v of rawFace.points) faceCenter.add(v);
+    faceCenter.divideScalar(rawFace.points.length);
 
-    // Guarantee outward CCW winding for every convex polyhedron face
-    const face = [...rawFace];
-    let faceNormal = computePolygonNormal(face);
+    const face = [...rawFace.points];
+    const faceNormal = computePolygonNormal(face);
     const outward = faceCenter.clone().sub(centroid);
     if (faceNormal.dot(outward) < 0) {
       face.reverse();
       faceNormal.negate();
     }
 
+    const fissureVal = rawFace.isFissure ? 1.0 : 0.0;
     const localCenter = faceCenter.clone().sub(centroid).multiplyScalar(1.0 - shrinkTowardCentroid);
     const outerRing = face.map((v) => v.clone().sub(centroid).multiplyScalar(1.0 - shrinkTowardCentroid));
-    const insetRing = outerRing.map((v) => v.clone().lerp(localCenter, 0.042));
+    const insetRing = outerRing.map((v) => v.clone().lerp(localCenter, 0.032));
 
-    // Inner flat polygon fan (outward CCW)
     for (let i = 1; i < insetRing.length - 1; i++) {
       const a = insetRing[0];
       const b = insetRing[i];
@@ -243,9 +275,10 @@ function facesToGeometry(faces: Polygon[], shrinkTowardCentroid = 0.014): {
         faceNormal.x, faceNormal.y, faceNormal.z,
       );
       bevelWeights.push(0, 0, 0);
+      fissureWeights.push(fissureVal, fissureVal, fissureVal);
     }
 
-    // Beveled 45-degree perimeter rim (outward CCW)
+    // Subtle organic basalt bevel — softer normal tilt prevents harsh aliased specular lines
     for (let i = 0; i < outerRing.length; i++) {
       const next = (i + 1) % outerRing.length;
       const o0 = outerRing[i];
@@ -254,7 +287,7 @@ function facesToGeometry(faces: Polygon[], shrinkTowardCentroid = 0.014): {
       const in1 = insetRing[next];
 
       const edgeDir = o0.clone().add(o1).multiplyScalar(0.5).normalize();
-      const chamferNormal = faceNormal.clone().multiplyScalar(0.72).addScaledVector(edgeDir, 0.28).normalize();
+      const chamferNormal = faceNormal.clone().multiplyScalar(0.84).addScaledVector(edgeDir, 0.16).normalize();
 
       positions.push(
         o0.x, o0.y, o0.z,
@@ -267,6 +300,7 @@ function facesToGeometry(faces: Polygon[], shrinkTowardCentroid = 0.014): {
       for (let k = 0; k < 6; k++) {
         normals.push(chamferNormal.x, chamferNormal.y, chamferNormal.z);
         bevelWeights.push(1.0);
+        fissureWeights.push(fissureVal);
       }
     }
   }
@@ -275,6 +309,7 @@ function facesToGeometry(faces: Polygon[], shrinkTowardCentroid = 0.014): {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute('aBevel', new THREE.Float32BufferAttribute(bevelWeights, 1));
+  geometry.setAttribute('aFissure', new THREE.Float32BufferAttribute(fissureWeights, 1));
   geometry.computeBoundingSphere();
   return { geometry, centroid };
 }
@@ -291,8 +326,10 @@ export class Monolith {
     uFlashColor: { value: new THREE.Color('#9AA6BC') },
     uFlashIntensity: { value: 0 },
     uSpriteIntensity: { value: 0 },
+    uSpriteAfterglow: { value: 0 },
     uCharge: { value: 0 },
     uDischarge: { value: 0 },
+    uHeartline: { value: 0 },
   };
 
   private readonly veinUniforms = {
@@ -319,17 +356,20 @@ export class Monolith {
 
   private createObsidianMaterial(): THREE.MeshStandardMaterial {
     const material = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#090B0F'),
-      metalness: 0.16,
-      roughness: 0.38,
+      color: new THREE.Color('#141923'),
+      metalness: 0.14,
+      roughness: 0.46,
+      envMapIntensity: 0.92,
     });
 
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uFlashColor = this.obsidianUniforms.uFlashColor;
       shader.uniforms.uFlashIntensity = this.obsidianUniforms.uFlashIntensity;
       shader.uniforms.uSpriteIntensity = this.obsidianUniforms.uSpriteIntensity;
+      shader.uniforms.uSpriteAfterglow = this.obsidianUniforms.uSpriteAfterglow;
       shader.uniforms.uCharge = this.obsidianUniforms.uCharge;
       shader.uniforms.uDischarge = this.obsidianUniforms.uDischarge;
+      shader.uniforms.uHeartline = this.obsidianUniforms.uHeartline;
 
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -337,9 +377,11 @@ export class Monolith {
           /* glsl */ `
           #include <common>
           attribute float aBevel;
+          attribute float aFissure;
           varying vec3 vObsWorldPos;
           varying vec3 vObsWorldNormal;
           varying float vBevel;
+          varying float vFissure;
           `,
         )
         .replace(
@@ -350,6 +392,7 @@ export class Monolith {
           vObsWorldPos = obsWp.xyz;
           vObsWorldNormal = normalize(mat3(modelMatrix) * objectNormal);
           vBevel = aBevel;
+          vFissure = aFissure;
           `,
         );
 
@@ -361,11 +404,14 @@ export class Monolith {
           uniform vec3 uFlashColor;
           uniform float uFlashIntensity;
           uniform float uSpriteIntensity;
+          uniform float uSpriteAfterglow;
           uniform float uCharge;
           uniform float uDischarge;
+          uniform float uHeartline;
           varying vec3 vObsWorldPos;
           varying vec3 vObsWorldNormal;
           varying float vBevel;
+          varying float vFissure;
 
           float obsHash(vec3 p) {
             p = fract(p * 0.1031);
@@ -392,11 +438,26 @@ export class Monolith {
             );
           }
 
-          float volcanicPits(vec3 wp) {
-            float n1 = obsNoise(wp * 2.8);
-            float n2 = obsNoise(wp * 9.2 + vec3(11.3, 4.7, 8.1));
-            float n3 = obsNoise(wp * 21.0 - vec3(2.9, 13.4, 5.2));
-            return n1 * 0.5 + n2 * 0.34 + n3 * 0.16;
+          // Multi-scale volcanic basalt + horizontal Tepui geological stratification
+          float basaltHeight(vec3 wp) {
+            float strataWarp = obsNoise(wp * vec3(1.1, 0.9, 1.1)) * 2.2;
+            float strata = sin(wp.y * 4.4 + strataWarp) * 0.5 + 0.5;
+            float macro = obsNoise(wp * vec3(2.1, 1.5, 2.1) + vec3(3.1, 0.0, 5.4));
+            float pits = obsNoise(wp * 7.6 + vec3(11.3, 4.7, 8.1));
+            float grain = obsNoise(wp * 19.5 - vec3(2.9, 13.4, 5.2));
+            return strata * 0.24 + macro * 0.40 + pits * 0.24 + grain * 0.12;
+          }
+
+          // 4-tap tetrahedron finite-difference gradient for genuine basalt surface relief
+          vec3 basaltGradient(vec3 p) {
+            const float e = 0.022;
+            vec2 k = vec2(1.0, -1.0);
+            return (
+              k.xyy * basaltHeight(p + k.xyy * e) +
+              k.yyx * basaltHeight(p + k.yyx * e) +
+              k.yxy * basaltHeight(p + k.yxy * e) +
+              k.xxx * basaltHeight(p + k.xxx * e)
+            ) / (4.0 * e);
           }
           `,
         )
@@ -404,37 +465,61 @@ export class Monolith {
           '#include <roughnessmap_fragment>',
           /* glsl */ `
           #include <roughnessmap_fragment>
-          float vPit = volcanicPits(vObsWorldPos);
-          // Volcanic basalt roughness [0.26..0.48] dropping to 0.20 wet lake spray below y = 1.8
-          float basaltRough = mix(0.26, 0.48, vPit);
-          float wetMask = 1.0 - smoothstep(0.15, 1.85, vObsWorldPos.y + (vPit - 0.5) * 0.35);
-          roughnessFactor = mix(basaltRough, 0.20, wetMask);
+          float vBasalt = basaltHeight(vObsWorldPos);
+          // Volcanic stone roughness [0.32..0.60], dropping to glossy wet obsidian [0.14..0.22] near lake spray
+          float basaltRough = mix(0.32, 0.60, vBasalt);
+          float wetMask = 1.0 - smoothstep(0.12, 2.1, vObsWorldPos.y + (vBasalt - 0.5) * 0.42);
+          roughnessFactor = mix(basaltRough, mix(0.14, 0.22, vBasalt), wetMask);
+          `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          /* glsl */ `
+          #include <normal_fragment_maps>
+          vec3 obsBaseN = normalize(vObsWorldNormal);
+          vec3 obsGrad = basaltGradient(vObsWorldPos);
+          vec3 obsTangentGrad = obsGrad - obsBaseN * dot(obsGrad, obsBaseN);
+          // Stronger chiseled relief on exterior volcanic rock; slightly tighter grain on fractured interiors
+          float bumpStrength = mix(0.18, 0.11, vFissure) * (1.0 - wetMask * 0.32);
+          vec3 obsPerturbedWorldN = normalize(obsBaseN - obsTangentGrad * bumpStrength);
+          normal = normalize((viewMatrix * vec4(obsPerturbedWorldN, 0.0)).xyz);
           `,
         )
         .replace(
           '#include <dithering_fragment>',
           /* glsl */ `
           vec3 obsV = normalize(cameraPosition - vObsWorldPos);
-          vec3 obsN = normalize(vObsWorldNormal);
-          float fresnelRim = pow(1.0 - max(dot(obsN, obsV), 0.0), 3.6);
-          float chamferCatch = vBevel * (0.22 + 0.78 * fresnelRim);
+          vec3 obsN = obsPerturbedWorldN;
+          float NdotV = max(dot(obsN, obsV), 0.0);
+          float fresnelRim = pow(1.0 - NdotV, 3.2);
 
-          // Cold ambient storm edge scatter (#3D4759 linear)
-          vec3 coldRim = vec3(0.038, 0.049, 0.078);
-          vec3 rimLight = coldRim * (fresnelRim * 0.36 + chamferCatch * 0.26);
+          // Subtle geological tonal variation across stone strata
+          float strataTone = mix(0.84, 1.18, vBasalt);
+          gl_FragColor.rgb *= strataTone;
 
-          // Dynamic Catatumbo sheet flash + Red Sprite silhouette carving
-          vec3 silverRim = vec3(0.24, 0.28, 0.36) * uFlashIntensity;
-          vec3 crimsonRim = vec3(0.68, 0.016, 0.042) * uSpriteIntensity;
-          rimLight += (silverRim + crimsonRim) * (fresnelRim * 0.85 + chamferCatch * 0.65);
+          // Grazing nocturnal skylight + subtle moonlit directional stone carving (zero wireframe edges)
+          vec3 moonDir = normalize(vec3(-0.46, 0.58, -0.68));
+          float moonWrap = max(dot(obsN, moonDir) * 0.6 + 0.4, 0.0);
+          vec3 coldRim = vec3(0.028, 0.040, 0.068);
+          vec3 rimLight = coldRim * (fresnelRim * 0.42 + moonWrap * 0.08 * (1.0 - vFissure));
 
-          // Internal crimson bounce leaking onto chamfered fissure edges ONLY when charged/discharged
-          float veinLeak = (uCharge * 0.62 + uDischarge * 1.25) * chamferCatch;
-          rimLight += vec3(0.75, 0.015, 0.044) * veinLeak;
+          // Dynamic Catatumbo sheet flash (cold silver-slate) vs Red Sprite (deep crimson) stone grazing
+          float spriteActive = max(uSpriteIntensity, uSpriteAfterglow * 0.65);
+          vec3 silverRim = vec3(0.20, 0.25, 0.34) * uFlashIntensity * (1.0 - smoothstep(0.08, 0.55, spriteActive));
+          vec3 crimsonRim = vec3(0.42, 0.008, 0.022) * spriteActive;
+          rimLight += (silverRim + crimsonRim) * (fresnelRim * 0.62 + moonWrap * 0.16);
 
-          // Wet lake spray specular sheen near waterline
-          float wetBand = 1.0 - smoothstep(0.0, 1.8, vObsWorldPos.y);
-          rimLight += (coldRim * 0.55 + silverRim * 0.35 + crimsonRim * 0.35) * fresnelRim * wetBand;
+          // Strictly interior fracture walls catch deep molten crimson bounce from the internal Faraday core
+          // Exterior basalt faces and ALL auxiliary plinths have vFissure == 0.0 -> ZERO outer TRON outlines
+          float coreProx = smoothstep(1.55, 0.22, length(vObsWorldPos.xz));
+          float internalEnergy = uCharge * 0.58 + uDischarge * 1.15 + uHeartline * 0.45;
+          float fissureMask = smoothstep(0.5, 0.95, vFissure) * coreProx;
+          float fissureBounce = internalEnergy * fissureMask * (0.35 + 0.65 * (1.0 - vBasalt * 0.45));
+          rimLight += vec3(0.88, 0.012, 0.032) * fissureBounce;
+
+          // Wet lake spray specular sheen on lower basalt near waterline
+          float wetBand = 1.0 - smoothstep(0.0, 2.0, vObsWorldPos.y);
+          rimLight += (coldRim * 0.65 + silverRim * 0.32 + crimsonRim * 0.38) * fresnelRim * wetBand;
 
           gl_FragColor.rgb += rimLight;
           #include <dithering_fragment>
@@ -442,64 +527,72 @@ export class Monolith {
         );
     };
 
-    material.customProgramCacheKey = () => 'nocturne-obsidian-v2';
+    material.customProgramCacheKey = () => 'nocturne-obsidian-v3';
     return material;
   }
 
   private buildFracturedSpire(): void {
-    const baseSpire = createAsymmetricBasaltSpire(-2.0, 8.4, 1.42, 0.52, 7, 1.15);
+    const baseSpire = createAsymmetricBasaltSpire(-2.0, 8.4, 1.44, 0.54, 8, 1.25, true);
 
-    // Recessed Internal Faraday Core sitting 0.08 units strictly inside the tapered outer silhouette at all heights
-    const coreSpire = createAsymmetricBasaltSpire(0.0, 8.05, 1.14, 0.44, 7, 1.15);
+    // Recessed internal Faraday core tucked strictly inside the outer silhouette
+    const coreSpire = createAsymmetricBasaltSpire(0.0, 8.0, 1.15, 0.44, 8, 1.25, true);
     const { geometry: coreGeo, centroid: coreCenter } = facesToGeometry(coreSpire, 0.0);
     const coreMesh = new THREE.Mesh(coreGeo, this.veinsMaterial);
     coreMesh.position.copy(coreCenter);
     this.group.add(coreMesh);
     this.disposableGeometries.push(coreGeo);
 
-    // 4-stage tectonic slicing yielding 9 exact interlocking basalt slabs
+    // Primary vertical tectonic cleavage aligned near-front so Act III crimson heartline reads clearly
     const [rightHalf, leftHalf] = slicePolyhedron(
       baseSpire,
-      new THREE.Vector3(0.04, 3.6, 0.0),
-      new THREE.Vector3(0.95, 0.12, 0.28),
+      new THREE.Vector3(0.02, 3.6, 0.0),
+      new THREE.Vector3(0.992, 0.075, 0.095),
+      true,
     );
 
     const [rightUpper, rightLower] = slicePolyhedron(
       rightHalf,
       new THREE.Vector3(0.12, 2.35, 0.0),
       new THREE.Vector3(0.26, 0.91, 0.32),
+      true,
     );
     const [leftUpper, leftLower] = slicePolyhedron(
       leftHalf,
       new THREE.Vector3(-0.12, 2.0, 0.0),
       new THREE.Vector3(-0.28, 0.90, 0.33),
+      true,
     );
 
     const [rightTop, rightMid] = slicePolyhedron(
       rightUpper,
       new THREE.Vector3(0.08, 4.75, 0.0),
       new THREE.Vector3(-0.30, 0.89, -0.34),
+      true,
     );
     const [leftTop, leftMid] = slicePolyhedron(
       leftUpper,
       new THREE.Vector3(-0.08, 4.45, 0.0),
       new THREE.Vector3(0.32, 0.88, -0.35),
+      true,
     );
 
     const [rightMidFront, rightMidBack] = slicePolyhedron(
       rightMid,
       new THREE.Vector3(0.12, 3.45, 0.0),
       new THREE.Vector3(0.18, 0.32, 0.93),
+      true,
     );
     const [leftMidFront, leftMidBack] = slicePolyhedron(
       leftMid,
       new THREE.Vector3(-0.12, 3.25, 0.0),
       new THREE.Vector3(-0.18, 0.34, 0.92),
+      true,
     );
     const [rightCrown, rightShoulder] = slicePolyhedron(
       rightTop,
       new THREE.Vector3(0.04, 6.35, 0.0),
       new THREE.Vector3(0.34, 0.87, -0.36),
+      true,
     );
 
     const rawSlabs = [
@@ -515,7 +608,7 @@ export class Monolith {
     ].filter((faces) => faces.length >= 4);
 
     rawSlabs.forEach((faces, index) => {
-      const { geometry, centroid } = facesToGeometry(faces, 0.018);
+      const { geometry, centroid } = facesToGeometry(faces, 0.017);
       const mesh = new THREE.Mesh(geometry, this.obsidianMaterial);
       mesh.position.copy(centroid);
       this.group.add(mesh);
@@ -550,7 +643,7 @@ export class Monolith {
     ];
 
     for (const cfg of plinthConfigs) {
-      const faces = createAsymmetricBasaltSpire(-1.4, cfg.h, cfg.r, cfg.r * 0.68, 6, cfg.seed);
+      const faces = createAsymmetricBasaltSpire(-1.4, cfg.h, cfg.r, cfg.r * 0.68, 6, cfg.seed, false);
       const { geometry, centroid } = facesToGeometry(faces, 0.0);
       const mesh = new THREE.Mesh(geometry, this.obsidianMaterial);
       mesh.position.set(cfg.x + centroid.x, centroid.y, cfg.z + centroid.z);
@@ -566,8 +659,10 @@ export class Monolith {
     this.obsidianUniforms.uFlashColor.value.copy(storm.flashColor);
     this.obsidianUniforms.uFlashIntensity.value = storm.flashIntensity;
     this.obsidianUniforms.uSpriteIntensity.value = storm.spriteIntensity;
+    this.obsidianUniforms.uSpriteAfterglow.value = storm.spriteAfterglow;
     this.obsidianUniforms.uCharge.value = storm.charge;
     this.obsidianUniforms.uDischarge.value = storm.discharge;
+    this.obsidianUniforms.uHeartline.value = storm.heartline;
 
     this.veinUniforms.uTime.value = storm.time;
     this.veinUniforms.uCharge.value = storm.charge;
@@ -577,12 +672,14 @@ export class Monolith {
     this.veinUniforms.uHoverPulse.value = storm.hoverPulse;
 
     const energy = Math.min(1.0, storm.charge * 0.92 + storm.discharge * 0.45);
+    const heartGap = storm.heartline * 0.036;
     const stiffness = 62.0;
     const damping = 15.6;
 
     for (const slab of this.slabs) {
       const levitateRipple = Math.sin(storm.time * 2.4 + slab.phaseOffset) * 0.012 * storm.charge;
-      const targetDisp = energy > 0.01 ? 0.02 + energy * 0.14 + levitateRipple : 0.0;
+      const chargeDisp = energy > 0.01 ? 0.02 + energy * 0.14 + levitateRipple : 0.0;
+      const targetDisp = Math.max(chargeDisp, heartGap);
 
       const accel = (targetDisp - slab.displacement) * stiffness - slab.velocity * damping;
       slab.velocity += accel * clampedDt;

@@ -24,7 +24,7 @@ export class WaterPlane {
   private readonly hitPoint = new THREE.Vector3();
 
   private readonly ripples: THREE.Vector4[] = Array.from(
-    { length: 8 },
+    { length: 10 },
     () => new THREE.Vector4(0, 0, -100, 0),
   );
   private rippleCursor = 0;
@@ -43,6 +43,7 @@ export class WaterPlane {
     uSpriteAfterglow: { value: number };
     uSpriteDir: { value: THREE.Vector3 };
     uInducedFlash: { value: number };
+    uHeartline: { value: number };
     uUsePlanarReflection: { value: number };
     uReflectionMap: { value: THREE.Texture | null };
     uReflectionMatrix: { value: THREE.Matrix4 };
@@ -63,6 +64,7 @@ export class WaterPlane {
       uSpriteAfterglow: { value: 0 },
       uSpriteDir: { value: new THREE.Vector3(0, 0.32, -1) },
       uInducedFlash: { value: 0 },
+      uHeartline: { value: 0 },
       uUsePlanarReflection: { value: this.planarEnabled ? 1.0 : 0.0 },
       uReflectionMap: { value: null },
       uReflectionMatrix: { value: this.reflectionMatrix },
@@ -143,18 +145,17 @@ export class WaterPlane {
     currentTime: number,
     strength = 0.85,
   ): void {
-    if (currentTime - this.lastRippleTime < 0.09) return;
+    if (currentTime - this.lastRippleTime < 0.055 && strength < 1.0) return;
 
     this.raycaster.setFromCamera(new THREE.Vector2(ndcX, ndcY), camera);
     const hit = this.raycaster.ray.intersectPlane(this.waterGeoPlane, this.hitPoint);
     if (!hit) return;
 
-    // Ignore ultra-distant horizon intersections
-    if (hit.lengthSq() > 42 * 42) return;
+    if (hit.lengthSq() > 46 * 46) return;
 
     const dx = hit.x - this.lastRipplePos.x;
     const dz = hit.z - this.lastRipplePos.y;
-    if (dx * dx + dz * dz < 0.35 && strength < 0.95) return;
+    if (dx * dx + dz * dz < 0.18 && strength < 1.0) return;
 
     this.ripples[this.rippleCursor].set(hit.x, hit.z, currentTime, strength);
     this.rippleCursor = (this.rippleCursor + 1) % this.ripples.length;
@@ -169,7 +170,6 @@ export class WaterPlane {
   ): void {
     if (!this.planarEnabled || !this.reflectionTarget) return;
 
-    // Mirror main camera across y = 0 water plane
     this.reflectionCamera.fov = mainCamera.fov;
     this.reflectionCamera.aspect = mainCamera.aspect;
     this.reflectionCamera.near = mainCamera.near;
@@ -218,6 +218,7 @@ export class WaterPlane {
     this.uniforms.uSpriteAfterglow.value = storm.spriteAfterglow;
     this.uniforms.uSpriteDir.value.copy(storm.spriteDir);
     this.uniforms.uInducedFlash.value = storm.inducedFlash;
+    this.uniforms.uHeartline.value = storm.heartline;
   }
 
   dispose(): void {

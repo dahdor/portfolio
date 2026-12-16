@@ -6,33 +6,29 @@ const NOCTURNE_GRADE_FRAG = /* glsl */ `
   uniform float uChromatic;
   uniform float uGrain;
 
-  // Hue-preserving crimson-safe filmic curve (AgX-inspired inset + soft rolloff)
+  // Hue-preserving crimson-safe filmic tonemapper:
+  // Compresses luminance/peak scalar so vivid HDR reds remain deep molten nitrogen-crimson
+  // (#C8102E -> #FF1E3C) instead of cross-channel bleeding into bubblegum pink.
   vec3 nocturneFilmic(vec3 col) {
     col = max(col, vec3(0.0));
+    float peak = max(col.r, max(col.g, col.b));
+    if (peak <= 0.00001) return vec3(0.0);
 
-    // Gentle inset keeps vivid crimson from rotating toward yellow-orange in HDR peaks
-    const mat3 inset = mat3(
-      0.88, 0.04, 0.04,
-      0.06, 0.90, 0.04,
-      0.06, 0.06, 0.92
-    );
-    const mat3 outset = mat3(
-      1.155, -0.052, -0.048,
-      -0.078, 1.128, -0.046,
-      -0.072, -0.072, 1.102
-    );
+    // Smooth filmic shoulder with clean deep-night toe
+    float mappedPeak = (peak * (2.25 * peak + 0.08)) / (peak * (2.18 * peak + 0.64) + 0.14);
+    vec3 mapped = col * (mappedPeak / peak);
 
-    vec3 c = inset * col;
-    // Soft filmic shoulder preserving dark toe
-    vec3 mapped = (c * (2.48 * c + 0.035)) / (c * (2.42 * c + 0.54) + 0.095);
-    mapped = outset * mapped;
+    // Only extreme razor-thin plasma cores (peak > 2.6) compress slightly toward warm ruby-white
+    float hotDesat = smoothstep(2.6, 8.5, peak) * 0.34;
+    mapped = mix(mapped, vec3(mappedPeak * 1.0, mappedPeak * 0.84, mappedPeak * 0.86), hotDesat);
 
-    // Gentle contrast curve anchored near #030406 linear obsidian floor
-    mapped = max(mapped, vec3(0.0));
+    // Subtle deep-crimson richness retention in saturated mid-to-high reds
+    float redDominance = clamp((mapped.r - max(mapped.g, mapped.b)) * 1.4, 0.0, 1.0);
+    mapped.gb *= mix(1.0, 0.88, redDominance * (1.0 - hotDesat));
+
     return clamp(mapped, 0.0, 1.0);
   }
 
-  // Interleaved gradient noise for clean 35mm monochrome grain (zero banding)
   float interleavedGradientNoise(vec2 pixelCoord) {
     vec3 magic = vec3(0.06711056, 0.00583715, 52.9829189);
     return fract(magic.z * fract(dot(pixelCoord, magic.xy)));
@@ -41,7 +37,6 @@ const NOCTURNE_GRADE_FRAG = /* glsl */ `
   void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
     vec3 col = inputColor.rgb;
 
-    // Strictly discharge-gated radial chromatic aberration (0.0 at rest)
     if (uChromatic > 0.00001) {
       vec2 centered = uv - 0.5;
       float radial = length(centered);
@@ -55,18 +50,17 @@ const NOCTURNE_GRADE_FRAG = /* glsl */ `
 
     col = nocturneFilmic(col);
 
-    // Anamorphic elliptical vignette (darkness: 0.40, offset: 0.32)
+    // Anamorphic elliptical vignette preserving nocturnal edge depth
     vec2 vigUv = (uv - 0.5) * vec2(1.12, 1.0);
     float vigDist = length(vigUv);
-    float vig = 1.0 - smoothstep(0.32, 0.92, vigDist) * 0.40;
+    float vig = 1.0 - smoothstep(0.36, 0.96, vigDist) * 0.38;
     col *= vig;
 
-    // Animated monochrome 35mm film grain eliminating dark-sky 8-bit banding
+    // Fine 35mm monochrome grain eliminating dark-sky 8-bit banding
     vec2 px = gl_FragCoord.xy + vec2(fract(uTime * 17.31) * 113.0, fract(uTime * 29.17) * 97.0);
     float grain = (interleavedGradientNoise(px) - 0.5) * 2.0;
-    // Scale gently in linear space so perceived sRGB grain matches ~0.032 without washing black floor
     float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    float grainAmp = uGrain * mix(0.055, 0.24, smoothstep(0.0, 0.14, lum));
+    float grainAmp = uGrain * mix(0.05, 0.22, smoothstep(0.0, 0.14, lum));
     col = max(col + vec3(grain * grainAmp), vec3(0.0008, 0.0011, 0.0017));
 
     outputColor = vec4(col, inputColor.a);
@@ -81,7 +75,7 @@ export class NocturneGradeEffect extends Effect {
   constructor() {
     const uTime = new THREE.Uniform(0);
     const uChromatic = new THREE.Uniform(0);
-    const uGrain = new THREE.Uniform(0.032);
+    const uGrain = new THREE.Uniform(0.028);
 
     super('NocturneGradeEffect', NOCTURNE_GRADE_FRAG, {
       blendFunction: BlendFunction.NORMAL,
@@ -104,9 +98,9 @@ export class NocturneGradeEffect extends Effect {
       this.uChromatic.value = 0;
     } else {
       const normalized = (discharge - 0.3) / 0.7;
-      this.uChromatic.value = normalized * normalized * 0.0036;
+      this.uChromatic.value = normalized * normalized * 0.0032;
     }
 
-    this.uGrain.value = reducedMotion ? 0.022 : 0.032;
+    this.uGrain.value = reducedMotion ? 0.02 : 0.028;
   }
 }

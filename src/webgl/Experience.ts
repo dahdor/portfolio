@@ -13,12 +13,79 @@ import { SkyDome } from './SkyDome';
 import { StormRig, type StormAudioBridge } from './StormRig';
 import { WaterPlane } from './WaterPlane';
 
+const ENV_VERT = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const ENV_FRAG = /* glsl */ `
+  precision highp float;
+  varying vec3 vDir;
+
+  void main() {
+    vec3 d = normalize(vDir);
+    float y = d.y;
+
+    // Deep nocturnal storm sky + cool moonlit cloud horizon band for volcanic basalt IBL
+    vec3 zenith = vec3(0.008, 0.012, 0.022);
+    vec3 horizon = vec3(0.085, 0.118, 0.175);
+    vec3 nadir = vec3(0.012, 0.016, 0.024);
+
+    float upBand = exp(-max(y, 0.0) * 4.2);
+    vec3 col = y >= 0.0
+      ? mix(zenith, horizon, upBand * 0.85)
+      : mix(nadir, horizon * 0.42, exp(y * 5.0));
+
+    // Directional nocturnal moonlight key lobe on upper-left-front so stone facets separate in 3D
+    vec3 moonKey = normalize(vec3(-0.55, 0.48, 0.68));
+    float keyLobe = pow(max(dot(d, moonKey), 0.0), 8.0);
+    col += vec3(0.24, 0.30, 0.42) * keyLobe;
+
+    // Secondary storm-anvil cool rim from behind-right
+    vec3 anvilRim = normalize(vec3(0.62, 0.22, -0.75));
+    float rimLobe = pow(max(dot(d, anvilRim), 0.0), 10.0);
+    col += vec3(0.16, 0.21, 0.32) * rimLobe;
+
+    // Subtle specular cloud band modulation across azimuth
+    float cloudStrata = 0.5 + 0.5 * sin(atan(d.z, d.x) * 3.0 + y * 9.0);
+    col += vec3(0.032, 0.044, 0.068) * exp(-abs(y - 0.14) * 10.0) * cloudStrata;
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+function createNocturnalEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  const envGeo = new THREE.SphereGeometry(20, 32, 24);
+  const envMat = new THREE.ShaderMaterial({
+    vertexShader: ENV_VERT,
+    fragmentShader: ENV_FRAG,
+    side: THREE.BackSide,
+  });
+  const envMesh = new THREE.Mesh(envGeo, envMat);
+  envScene.add(envMesh);
+
+  const envRT = pmrem.fromScene(envScene, 0.035);
+
+  envGeo.dispose();
+  envMat.dispose();
+  pmrem.dispose();
+  return envRT;
+}
+
 export class Experience {
   readonly storm: StormRig;
 
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
+  private readonly envRT: THREE.WebGLRenderTarget;
   private readonly cameraRig: CameraRig;
   private readonly skyDome: SkyDome;
   private readonly monolith: Monolith;
@@ -27,6 +94,7 @@ export class Experience {
   private readonly watchdog = new FrameWatchdog();
 
   private readonly ambientLight: THREE.HemisphereLight;
+  private readonly moonKeyLight: THREE.DirectionalLight;
   private readonly stormDirLight: THREE.DirectionalLight;
   private readonly corePointLight: THREE.PointLight;
 
@@ -43,7 +111,7 @@ export class Experience {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
       alpha: false,
       stencil: false,
@@ -60,19 +128,26 @@ export class Experience {
     this.renderer.setSize(this.width, this.height, false);
 
     this.scene = new THREE.Scene();
+    this.envRT = createNocturnalEnvironment(this.renderer);
+    this.scene.environment = this.envRT.texture;
+
     this.storm = new StormRig(reducedMotion);
     this.cameraRig = new CameraRig(this.width / Math.max(this.height, 1), reducedMotion);
 
-    // Subtle brooding nocturnal lighting + dynamic storm key light + internal core bounce
-    this.ambientLight = new THREE.HemisphereLight('#232C40', '#05070C', 0.34);
+    // Brooding nocturnal hemisphere + soft directional moon key so volcanic basalt relief reads in stillness
+    this.ambientLight = new THREE.HemisphereLight('#2C3952', '#060910', 0.48);
     this.scene.add(this.ambientLight);
 
-    this.stormDirLight = new THREE.DirectionalLight('#7B8AA8', 0.25);
+    this.moonKeyLight = new THREE.DirectionalLight('#6C80A6', 0.46);
+    this.moonKeyLight.position.set(-14, 18, 12);
+    this.scene.add(this.moonKeyLight);
+
+    this.stormDirLight = new THREE.DirectionalLight('#8697B8', 0.22);
     this.stormDirLight.position.set(-12, 18, -32);
     this.scene.add(this.stormDirLight);
 
     this.corePointLight = new THREE.PointLight('#D91632', 0, 14, 2.0);
-    this.corePointLight.position.set(0, 3.8, 0.0);
+    this.corePointLight.position.set(0, 3.8, 0.25);
     this.scene.add(this.corePointLight);
 
     this.skyDome = new SkyDome();
@@ -127,12 +202,12 @@ export class Experience {
   setPointer(ndcX: number, ndcY: number, injectWake: boolean): void {
     this.cameraRig.setPointerNdc(ndcX, ndcY);
     if (injectWake) {
-      this.waterPlane.injectPointerRipple(ndcX, ndcY, this.cameraRig.camera, this.storm.state.time, 0.72);
+      this.waterPlane.injectPointerRipple(ndcX, ndcY, this.cameraRig.camera, this.storm.state.time, 0.85);
     }
   }
 
   injectImpactRipple(ndcX: number, ndcY: number): void {
-    this.waterPlane.injectPointerRipple(ndcX, ndcY, this.cameraRig.camera, this.storm.state.time, 1.0);
+    this.waterPlane.injectPointerRipple(ndcX, ndcY, this.cameraRig.camera, this.storm.state.time, 1.15);
   }
 
   resize(width: number, height: number): void {
@@ -167,21 +242,24 @@ export class Experience {
       this.width / Math.max(this.height, 1),
     );
 
-    // Sync scene lights to Catatumbo storm state
-    this.stormDirLight.position.copy(s.flashDir).multiplyScalar(42);
+    // Sync directional storm key light cleanly to silver sheet lightning vs deep crimson Red Sprite
+    const spriteBias = THREE.MathUtils.smoothstep(s.spriteIntensity + s.spriteAfterglow * 0.5, 0.08, 0.45);
+    this.stormDirLight.position
+      .copy(spriteBias > 0.35 ? s.spriteDir : s.flashDir)
+      .multiplyScalar(42);
     this.stormDirLight.color.copy(s.flashColor);
-    this.stormDirLight.intensity = 0.2 + s.flashIntensity * 1.85 + s.spriteIntensity * 1.15;
+    this.stormDirLight.intensity = 0.24 + s.flashIntensity * 1.45 + s.spriteIntensity * 1.15;
 
-    this.ambientLight.intensity = 0.28 + s.flashIntensity * 0.38 + s.spriteAfterglow * 0.26;
+    this.ambientLight.intensity = 0.46 + s.flashIntensity * 0.28 + s.spriteAfterglow * 0.14;
+    this.moonKeyLight.intensity = 0.46 + s.ambientBreath * 0.1;
 
-    const coreEnergy = s.charge * 2.2 + s.discharge * 4.8 + s.inducedFlash * 0.9 + s.heartline * 0.7;
+    const coreEnergy = s.charge * 1.9 + s.discharge * 3.8 + s.inducedFlash * 0.65 + s.heartline * 0.95;
     this.corePointLight.intensity = coreEnergy;
 
     this.skyDome.update(s, this.cameraRig.camera.position);
     this.monolith.update(s, dt);
     this.waterPlane.update(s);
 
-    // Render 0.5x planar reflection on HIGH tier before main post-processed frame
     this.waterPlane.renderPlanarReflection(this.renderer, this.scene, this.cameraRig.camera);
     this.postPipeline.render(s, dt);
   }
@@ -203,6 +281,7 @@ export class Experience {
     this.waterPlane.dispose();
     this.monolith.dispose();
     this.skyDome.dispose();
+    this.envRT.dispose();
     this.renderer.dispose();
   }
 }

@@ -25,29 +25,31 @@ export class CameraRig {
     this.reducedMotion = reducedMotion;
     this.camera = new THREE.PerspectiveCamera(38, aspect, 0.15, 320);
 
-    // 3-Act choreography spline: Stillness -> Charge Orbit -> Monumental Presence
+    // 3-Act choreography: Stillness -> Rule-of-Thirds Charge Orbit -> Monumental Presence
+    // Act II pulls back to D ~ 14.5 so BOTH the sheared summit AND charging waterline stay framed
     this.posCurve = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(0.0, 0.95, 19.2),
-        new THREE.Vector3(2.8, 1.65, 16.4),
-        new THREE.Vector3(5.6, 3.2, 11.0),
-        new THREE.Vector3(-4.4, 4.7, 9.5),
-        new THREE.Vector3(-1.4, 2.9, 13.4),
-        new THREE.Vector3(0.0, 2.0, 16.0),
+        new THREE.Vector3(0.0, 1.15, 19.6),
+        new THREE.Vector3(3.8, 1.85, 17.0),
+        new THREE.Vector3(6.0, 2.95, 13.5),
+        new THREE.Vector3(-4.4, 3.75, 13.8),
+        new THREE.Vector3(-1.4, 2.55, 15.2),
+        new THREE.Vector3(0.0, 2.15, 16.8),
       ],
       false,
       'catmullrom',
       0.5,
     );
 
+    // Negative X lookAt in Act II anchors monolith cleanly on the right-third opposite the left whisper line
     this.lookCurve = new THREE.CatmullRomCurve3(
       [
+        new THREE.Vector3(0.0, 3.25, 0.0),
+        new THREE.Vector3(-0.55, 3.55, 0.0),
+        new THREE.Vector3(-1.45, 3.75, 0.0),
+        new THREE.Vector3(-1.15, 3.85, 0.0),
+        new THREE.Vector3(-0.28, 3.35, 0.0),
         new THREE.Vector3(0.0, 3.1, 0.0),
-        new THREE.Vector3(0.0, 3.6, 0.0),
-        new THREE.Vector3(0.0, 4.1, 0.0),
-        new THREE.Vector3(0.0, 4.25, 0.0),
-        new THREE.Vector3(0.0, 3.65, 0.0),
-        new THREE.Vector3(0.0, 3.35, 0.0),
       ],
       false,
       'catmullrom',
@@ -79,28 +81,27 @@ export class CameraRig {
     this.posCurve.getPoint(t, this.tmpPos);
     this.lookCurve.getPoint(t, this.tmpLook);
 
-    // Portrait compensation for 390x844 mobile framing
     const portraitBlend = 1.0 - THREE.MathUtils.smoothstep(aspect, 0.45, 1.0);
     const baseFov =
       t < 0.55
         ? THREE.MathUtils.lerp(38, 42, THREE.MathUtils.smoothstep(t, 0.25, 0.55))
         : THREE.MathUtils.lerp(42, 36, THREE.MathUtils.smoothstep(t, 0.55, 0.92));
 
-    const compensatedFov = THREE.MathUtils.lerp(baseFov, 52, portraitBlend);
+    const compensatedFov = THREE.MathUtils.lerp(baseFov, 50, portraitBlend);
     if (Math.abs(this.camera.fov - compensatedFov) > 0.01 || Math.abs(this.camera.aspect - aspect) > 0.001) {
       this.camera.fov = compensatedFov;
       this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
     }
 
-    // Pull back slightly along camera radial direction on tall portrait viewports
     if (portraitBlend > 0.001) {
+      // Recenter horizontally on narrow portrait screens so monolith never clips side margins
+      this.tmpLook.x *= 1.0 - portraitBlend * 0.85;
       this.tmpForward.subVectors(this.tmpPos, this.tmpLook).normalize();
-      this.tmpPos.addScaledVector(this.tmpForward, portraitBlend * 2.4);
-      this.tmpLook.y += portraitBlend * 0.45;
+      this.tmpPos.addScaledVector(this.tmpForward, portraitBlend * 2.2);
+      this.tmpLook.y += portraitBlend * 0.35;
     }
 
-    // Critically damped spring pointer parallax
     if (!this.reducedMotion) {
       const stiffness = 28.0;
       const damping = 10.6;
@@ -115,10 +116,10 @@ export class CameraRig {
       this.tmpRight.crossVectors(this.tmpForward, this.tmpUp).normalize();
 
       this.tmpPos.addScaledVector(this.tmpRight, this.pointerX * 0.45);
-      this.tmpPos.y = Math.max(0.38, this.tmpPos.y + this.pointerY * 0.2);
+      this.tmpPos.y = Math.max(0.45, this.tmpPos.y + this.pointerY * 0.2);
 
-      // Hold-to-charge subtle forward dolly (-0.55 units) & sub-pixel procedural tremor
-      const targetDolly = charge * 0.55;
+      // Gentle charge dolly (-0.42 units) keeps both summit and Faraday waterline cleanly inside frame
+      const targetDolly = charge * 0.42;
       this.dollyCurrent += (targetDolly - this.dollyCurrent) * Math.min(1, clampedDt * 6.5);
       this.tmpPos.addScaledVector(this.tmpForward, this.dollyCurrent);
 
@@ -134,7 +135,6 @@ export class CameraRig {
     this.camera.position.copy(this.tmpPos);
     this.camera.lookAt(this.tmpLook);
 
-    // Subtle velocity-aware micro-roll on pointer sway
     if (!this.reducedMotion) {
       const roll = THREE.MathUtils.clamp(-this.pointerVelX * 0.012, -0.008, 0.008);
       this.camera.rotateZ(roll);

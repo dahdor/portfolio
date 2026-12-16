@@ -25,7 +25,7 @@ export class PostPipeline {
 
     this.composer = new EffectComposer(renderer, {
       frameBufferType: THREE.HalfFloatType,
-      multisampling: 0,
+      multisampling: profile.tier === 'LOW' ? 0 : 4,
     });
 
     this.renderPass = new RenderPass(scene, camera);
@@ -51,10 +51,10 @@ export class PostPipeline {
     } else {
       this.bloomEffect = new BloomEffect({
         mipmapBlur: true,
-        luminanceThreshold: 0.94,
-        luminanceSmoothing: 0.18,
-        intensity: 0.5,
-        radius: 0.68,
+        luminanceThreshold: 1.05,
+        luminanceSmoothing: 0.22,
+        intensity: 0.42,
+        radius: 0.56,
         resolutionScale: profile.bloomMode === 'half' ? 0.5 : 1.0,
       });
       this.effectPass = new EffectPass(this.camera, this.bloomEffect, this.gradeEffect);
@@ -64,6 +64,7 @@ export class PostPipeline {
   }
 
   applyQuality(profile: QualityProfile): void {
+    this.composer.multisampling = profile.tier === 'LOW' ? 0 : 4;
     this.rebuildEffects(profile);
   }
 
@@ -77,7 +78,7 @@ export class PostPipeline {
 
   render(storm: StormState, dt: number): void {
     if (this.bloomEffect) {
-      this.bloomEffect.intensity = 0.5 + storm.discharge * 0.45 + storm.spriteIntensity * 0.18;
+      this.bloomEffect.intensity = 0.42 + storm.discharge * 0.36 + storm.spriteIntensity * 0.16;
     }
     this.gradeEffect.updateGrade(storm.time, storm.discharge, this.reducedMotion);
     this.composer.render(dt);

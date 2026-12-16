@@ -31,7 +31,7 @@ export class StormRig {
     flashColor: new THREE.Color('#7B8AA8'),
     spriteIntensity: 0,
     spriteAfterglow: 0,
-    spriteDir: new THREE.Vector3(0.08, 0.3, -0.95).normalize(),
+    spriteDir: new THREE.Vector3(0.06, 0.36, -0.93).normalize(),
     charge: 0,
     discharge: 0,
     inducedFlash: 0,
@@ -72,7 +72,7 @@ export class StormRig {
       this.state.ambientBreath = 0.6;
       return;
     }
-    this.fireSheetFlash(0.55, -0.24, false);
+    this.fireSheetFlash(0.58, -0.24, false);
     this.nextEventTimer = 4.8;
   }
 
@@ -104,17 +104,15 @@ export class StormRig {
     const clampedDt = Math.min(dt, 0.05);
     this.state.time += clampedDt;
 
-    // Act II ambient tension bell (scroll 0.33 -> 0.72)
     const actTwoTension =
       THREE.MathUtils.smoothstep(scrollProgress, 0.26, 0.54) *
       (1.0 - THREE.MathUtils.smoothstep(scrollProgress, 0.68, 0.86));
 
-    // Act III controlled crimson heartline breathing (scroll 0.72 -> 1.0)
-    const actThreeFactor = THREE.MathUtils.smoothstep(scrollProgress, 0.7, 0.92);
-    const slowHeart = 0.42 + 0.58 * Math.pow(0.5 + 0.5 * Math.sin(this.state.time * 1.15), 2.0);
-    this.state.heartline = actThreeFactor * slowHeart * 0.85;
+    // Act III steady breathing crimson heartline + mirrored water shimmer beneath dahdor
+    const actThreeFactor = THREE.MathUtils.smoothstep(scrollProgress, 0.68, 0.9);
+    const slowHeart = 0.62 + 0.38 * Math.pow(0.5 + 0.5 * Math.sin(this.state.time * 1.15), 2.0);
+    this.state.heartline = actThreeFactor * slowHeart * 1.15;
 
-    // Smooth hover vein shimmer decay
     this.state.hoverPulse += (this.hoverTarget - this.state.hoverPulse) * Math.min(1, clampedDt * 11);
     this.hoverTarget *= Math.exp(-clampedDt * 3.8);
 
@@ -133,7 +131,6 @@ export class StormRig {
 
     this.state.ambientBreath = 0.5 + 0.5 * Math.sin(this.state.time * 0.42);
 
-    // Interactive Hold-to-Charge ramp: 0 -> 1 over 1.35s, brief 0.35s peak tension plateau before auto-discharge
     if (this.isCharging) {
       this.chargeProgress = Math.min(1.0, this.chargeProgress + clampedDt / 1.35);
       if (this.chargeProgress >= 1.0) {
@@ -154,7 +151,6 @@ export class StormRig {
     const ambientActTwoCharge = actTwoTension * (0.28 + 0.08 * Math.sin(this.state.time * 1.9));
     this.state.charge = THREE.MathUtils.clamp(Math.max(easedUserCharge, ambientActTwoCharge), 0, 1);
 
-    // Autonomous Catatumbo cadence (pauses while user actively charges)
     if (!this.isCharging) {
       this.nextEventTimer -= clampedDt;
       if (this.nextEventTimer <= 0) {
@@ -162,7 +158,6 @@ export class StormRig {
       }
     }
 
-    // Evaluate sheet flash envelope (sharp double-flicker sheet lightning inside storm anvil)
     this.activeFlashAge += clampedDt;
     let sheetEnv = 0;
     if (this.activeFlashAge < 1.2) {
@@ -174,47 +169,45 @@ export class StormRig {
       sheetEnv = Math.min(1.0, (primary + secondary) * this.activeFlashStrength);
     }
 
-    // Evaluate Mesospheric Red Sprite dual-stage persistence envelope:
-    // 25ms rise, ~140ms crisp peak, 680ms phosphor retinal afterglow tail
+    // Mesospheric Red Sprite dual-stage persistence: 25ms rise, ~150ms crisp peak, 680ms crimson afterglow
     this.activeSpriteAge += clampedDt;
     let spritePeak = 0;
     let spriteGlow = 0;
     if (this.activeSpriteAge < 2.8) {
       const a = this.activeSpriteAge;
       const rise = THREE.MathUtils.smoothstep(a, 0.0, 0.025);
-      const peakDecay = a < 0.14 ? 1.0 : Math.exp(-(a - 0.14) * 7.8);
+      const peakDecay = a < 0.15 ? 1.0 : Math.exp(-(a - 0.15) * 7.4);
       spritePeak = rise * peakDecay * this.activeSpriteStrength;
 
       const glowRise = THREE.MathUtils.smoothstep(a, 0.0, 0.045);
       const glowDecay = Math.exp(-Math.max(a - 0.08, 0) / 0.68);
-      spriteGlow = glowRise * glowDecay * this.activeSpriteStrength * 0.92;
+      spriteGlow = glowRise * glowDecay * this.activeSpriteStrength * 0.88;
     }
 
-    // Full-scene discharge envelope (90ms peak + 550ms phosphor tail)
     this.dischargeAge += clampedDt;
     let dischargeEnv = 0;
     if (this.dischargeAge < 2.4) {
       const a = this.dischargeAge;
-      const fastPeak = a < 0.09 ? 1.0 : Math.exp(-(a - 0.09) * 11.5);
-      const tail = 0.46 * Math.exp(-Math.max(a - 0.06, 0) / 0.55);
+      const fastPeak = a < 0.09 ? 1.0 : Math.exp(-(a - 0.09) * 11.2);
+      const tail = 0.44 * Math.exp(-Math.max(a - 0.06, 0) / 0.55);
       dischargeEnv = Math.min(1.0, Math.max(fastPeak, tail) * this.dischargePeakStrength);
     }
 
-    this.state.flashIntensity = Math.min(1.35, sheetEnv + dischargeEnv * 0.95);
+    // Keep silver sheet lightning strictly decoupled from crimson Red Sprite discharges
+    this.state.flashIntensity = Math.min(1.25, sheetEnv + dischargeEnv * 0.18);
     this.state.spriteIntensity = Math.min(1.25, spritePeak);
-    this.state.spriteAfterglow = Math.min(1.1, spriteGlow);
+    this.state.spriteAfterglow = Math.min(1.05, spriteGlow);
     this.state.discharge = dischargeEnv;
 
-    // Keep sheet flash cold silver-slate and sprite flash pure deep crimson (never muddy purple)
     const crimsonSwitch = THREE.MathUtils.smoothstep(
-      spritePeak * 1.4 + dischargeEnv * 1.1,
-      0.18,
-      0.62,
+      spritePeak * 1.45 + dischargeEnv * 1.15,
+      0.14,
+      0.52,
     );
     this.state.flashColor.copy(SHEET_COLOR).lerp(SPRITE_COLOR, crimsonSwitch);
 
     this.state.inducedFlash = THREE.MathUtils.clamp(
-      sheetEnv * 0.55 + spritePeak * 0.85 + spriteGlow * 0.35 + actTwoTension * 0.28,
+      sheetEnv * 0.52 + spritePeak * 0.82 + spriteGlow * 0.34 + actTwoTension * 0.24,
       0,
       1.3,
     );
@@ -233,9 +226,9 @@ export class StormRig {
 
     if (Math.random() < spriteChance) {
       const strength = inActTwo ? 0.78 + Math.random() * 0.22 : 0.58 + Math.random() * 0.25;
-      this.fireAutonomousSprite(strength, azimX * 0.75);
+      this.fireAutonomousSprite(strength, azimX * 0.7);
     } else {
-      const strength = inActTwo ? 0.65 + Math.random() * 0.3 : 0.42 + Math.random() * 0.32;
+      const strength = inActTwo ? 0.65 + Math.random() * 0.3 : 0.44 + Math.random() * 0.32;
       this.fireSheetFlash(strength, azimX, Math.random() > 0.38);
     }
   }
@@ -244,19 +237,19 @@ export class StormRig {
     this.activeFlashAge = 0;
     this.activeFlashStrength = strength;
     this.activeFlashDoublePulse = doublePulse;
-    this.state.flashDir.set(azimX, 0.12 + Math.random() * 0.08, -1.0).normalize();
+    this.state.flashDir.set(azimX, 0.13 + Math.random() * 0.08, -1.0).normalize();
     this.audioBridge?.onDischarge(strength * 0.65, THREE.MathUtils.clamp(azimX, -0.85, 0.85), false);
   }
 
   private fireAutonomousSprite(strength: number, azimX: number): void {
     this.activeFlashAge = 0;
-    this.activeFlashStrength = strength * 0.85;
+    this.activeFlashStrength = strength * 0.24;
     this.activeFlashDoublePulse = false;
     this.activeSpriteAge = 0;
     this.activeSpriteStrength = strength;
 
     this.state.flashDir.set(azimX, 0.14, -1.0).normalize();
-    this.state.spriteDir.set(azimX * 0.65, 0.32, -1.0).normalize();
+    this.state.spriteDir.set(azimX * 0.55, 0.35, -1.0).normalize();
     this.audioBridge?.onDischarge(strength * 0.82, THREE.MathUtils.clamp(azimX, -0.85, 0.85), true);
   }
 
@@ -264,15 +257,15 @@ export class StormRig {
     this.dischargeAge = 0;
     this.dischargePeakStrength = strength;
     this.activeFlashAge = 0;
-    this.activeFlashStrength = strength;
-    this.activeFlashDoublePulse = true;
+    this.activeFlashStrength = strength * 0.26;
+    this.activeFlashDoublePulse = false;
     this.activeSpriteAge = 0;
-    this.activeSpriteStrength = Math.min(1.15, strength * 1.1);
+    this.activeSpriteStrength = Math.min(1.18, strength * 1.12);
 
-    // Frame user-triggered Red Sprite right behind the monolith crown
-    const slightOffset = (Math.random() - 0.5) * 0.22;
-    this.state.flashDir.set(slightOffset, 0.16, -1.0).normalize();
-    this.state.spriteDir.set(slightOffset * 0.5, 0.34, -1.0).normalize();
+    // Frame user-triggered Red Sprite erupting cleanly into the upper mesosphere behind the monolith
+    const slightOffset = (Math.random() - 0.5) * 0.18;
+    this.state.flashDir.set(slightOffset, 0.15, -1.0).normalize();
+    this.state.spriteDir.set(slightOffset * 0.45, 0.36, -1.0).normalize();
 
     this.nextEventTimer = 4.2 + Math.random() * 3.5;
     this.audioBridge?.onDischarge(strength, slightOffset, true);

@@ -38,61 +38,70 @@ float noise3(vec3 x) {
   return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
 }
 
-float ridgedFbm(vec3 p) {
+// High-anisotropy vertical electric fracture filaments (zero circular blobs)
+float electricFracture(vec3 p) {
+  vec3 warp = vec3(
+    noise3(p * vec3(2.6, 0.7, 2.6) + vec3(1.7, 0.0, 4.1)) - 0.5,
+    0.0,
+    noise3(p * vec3(2.6, 0.7, 2.6) + vec3(8.3, 2.1, 1.9)) - 0.5
+  );
+  vec3 q = p + warp * 0.42;
+
   float sum = 0.0;
-  float amp = 0.55;
-  for (int i = 0; i < 3; i++) {
-    float n = 1.0 - abs(noise3(p) * 2.0 - 1.0);
-    sum += amp * n * n;
-    p = p * 2.15 + vec3(4.3, -6.1, 2.7);
-    amp *= 0.5;
+  float amp = 0.58;
+  for (int i = 0; i < 4; i++) {
+    float n = 1.0 - abs(noise3(q) * 2.0 - 1.0);
+    sum += amp * pow(clamp(n, 0.0, 1.0), 3.6);
+    q = q * vec3(2.15, 1.65, 2.15) + vec3(4.3, -6.1, 2.7);
+    amp *= 0.48;
   }
-  return sum;
+  return clamp(sum * 1.35, 0.0, 1.0);
 }
 
 void main() {
-  // Base recessed stone-black at rest — zero permanent neon (linear RGB)
-  vec3 restCol = vec3(0.0012, 0.0003, 0.0005); // near #0B0305
+  // Abyssal volcanic slag floor when dormant
+  vec3 restCol = vec3(0.0014, 0.00025, 0.00045);
 
-  // Vertical electromagnetic induction wave sweeping upward through the seams
-  float inductionWave = 0.5 + 0.5 * sin(vWorldPos.y * 1.4 - uTime * 8.0);
-  float secondaryWave = 0.5 + 0.5 * sin(vWorldPos.y * 3.1 - uTime * 13.5 + vWorldPos.x * 2.0);
+  // Upward electromagnetic induction surge through the vertical tectonic chasm
+  float surge1 = 0.5 + 0.5 * sin(vWorldPos.y * 1.55 - uTime * 7.6);
+  float surge2 = 0.5 + 0.5 * sin(vWorldPos.y * 3.4 - uTime * 12.8 + vWorldPos.x * 2.4);
 
-  // High-frequency plasma filament texture inside fissures
-  vec3 filamentCoord = vWorldPos * vec3(1.85, 0.85, 1.85) + vec3(0.0, -uTime * 1.4, 0.0);
-  float filaments = ridgedFbm(filamentCoord);
-  float sharpVein = smoothstep(0.28, 0.92, filaments);
+  vec3 filCoord = vWorldPos * vec3(5.4, 0.52, 5.4) + vec3(0.0, -uTime * 1.25, 0.0);
+  float filaments = electricFracture(filCoord);
+  float sharpVein = smoothstep(0.18, 0.88, filaments);
+  // Razor-thin ~5% filament center thread for white-hot discharge peak only
+  float razorThread = smoothstep(0.84, 0.99, filaments);
 
-  // Heartline breathing in Act III (concentrated along central vertical height)
-  float heartProfile = exp(-pow((vWorldPos.y - 3.6) / 3.1, 2.0));
-  float heartEnergy = uHeartline * heartProfile * (0.45 + 0.55 * sharpVein);
+  // Act III steady breathing crimson heartline extending cleanly down to the waterline
+  float heartProfile = smoothstep(-0.15, 0.55, vWorldPos.y) * smoothstep(7.6, 5.8, vWorldPos.y);
+  float heartCore = exp(-abs(vWorldPos.x) * 2.4);
+  float heartEnergy = uHeartline * heartProfile * (0.55 + 0.45 * heartCore) * (0.55 + 0.45 * sharpVein);
 
-  // Combined transient excitation
-  float chargeCurve = pow(clamp(uCharge, 0.0, 1.0), 1.45);
-  float waveMod = mix(0.65, 1.25, inductionWave * 0.7 + secondaryWave * 0.3);
+  float chargeCurve = pow(clamp(uCharge, 0.0, 1.0), 1.35);
+  float waveMod = mix(0.68, 1.22, surge1 * 0.72 + surge2 * 0.28);
   float excitation =
-    chargeCurve * 1.45 * waveMod +
-    uDischarge * 2.6 * (0.7 + 0.3 * secondaryWave) +
-    uInducedFlash * 0.95 * (0.55 + 0.45 * inductionWave) +
-    uHoverPulse * 0.62 * (0.6 + 0.4 * inductionWave) +
-    heartEnergy * 0.58;
+    chargeCurve * 1.38 * waveMod +
+    uDischarge * 2.45 * (0.72 + 0.28 * surge2) +
+    uInducedFlash * 0.75 * (0.55 + 0.45 * surge1) +
+    uHoverPulse * 0.58 * (0.6 + 0.4 * surge1) +
+    heartEnergy * 1.15;
 
-  // Height attenuation so energy tapers softly at submerged base and top summit
-  float verticalMask = smoothstep(-0.3, 0.45, vWorldPos.y) * smoothstep(8.5, 7.1, vWorldPos.y);
-  excitation *= verticalMask * (0.38 + 0.78 * sharpVein);
+  float verticalMask = smoothstep(-0.25, 0.38, vWorldPos.y) * smoothstep(8.35, 7.05, vWorldPos.y);
+  float veinField = excitation * verticalMask * (0.28 + 0.92 * sharpVein);
 
-  vec3 ember = vec3(0.195, 0.0045, 0.012);         // #7A0E1C linear
-  vec3 crimson = vec3(0.694, 0.0079, 0.0319);      // #D91632 linear
-  vec3 plasmaHot = vec3(2.85, 0.075, 0.185);       // HDR > 1.0 selective bloom
-  vec3 plasmaWhite = vec3(3.6, 1.85, 2.05);        // #FFD4DA micro-peak core
+  // Deep molten nitrogen-crimson palette (linear RGB, strictly zero bubblegum pink)
+  vec3 darkEmber = vec3(0.16, 0.0018, 0.0055);
+  vec3 deepCrimson = vec3(0.82, 0.0065, 0.0195);
+  vec3 moltenPlasma = vec3(2.55, 0.024, 0.062);
+  vec3 filamentWhite = vec3(4.4, 0.72, 0.84);
 
-  vec3 glow = mix(restCol, ember, smoothstep(0.0, 0.32, excitation));
-  glow = mix(glow, crimson, smoothstep(0.25, 0.75, excitation));
-  glow = mix(glow, plasmaHot, smoothstep(0.65, 1.65, excitation));
+  vec3 glow = mix(restCol, darkEmber, smoothstep(0.0, 0.28, veinField));
+  glow = mix(glow, deepCrimson, smoothstep(0.22, 0.78, veinField));
+  glow = mix(glow, moltenPlasma, smoothstep(0.68, 1.75, veinField));
 
-  // Micro-millisecond core highlight only during intense discharge
-  float hotCore = smoothstep(0.85, 1.0, uDischarge) * smoothstep(0.62, 0.95, sharpVein);
-  glow = mix(glow, plasmaWhite, hotCore * 0.85);
+  // White-hot core strictly confined to razor-thin ~5% filament centers at peak discharge
+  float hotThread = smoothstep(0.55, 1.0, uDischarge) * razorThread * verticalMask;
+  glow = mix(glow, filamentWhite, hotThread * 0.88);
 
   gl_FragColor = vec4(glow, 1.0);
 }

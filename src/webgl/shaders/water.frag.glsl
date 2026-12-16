@@ -18,9 +18,10 @@ uniform float uSpriteIntensity;
 uniform float uSpriteAfterglow;
 uniform vec3 uSpriteDir;
 uniform float uInducedFlash;
+uniform float uHeartline;
 uniform float uUsePlanarReflection;
 uniform sampler2D uReflectionMap;
-uniform vec4 uRipples[8];
+uniform vec4 uRipples[10];
 
 const float PI = 3.14159265359;
 
@@ -76,28 +77,35 @@ vec2 waveGradient(vec2 p, float t) {
 
 vec3 sampleAnalyticalSky(vec3 R) {
   float ry = max(R.y, 0.0);
-  vec3 voidCol = vec3(0.00091, 0.00121, 0.00182);
-  vec3 mesoCol = vec3(0.00213, 0.00273, 0.00480);
-  vec3 slate = vec3(0.00605, 0.00857, 0.01599);
+  vec3 voidCol = vec3(0.0012, 0.0018, 0.0032);
+  vec3 mesoCol = vec3(0.0046, 0.0068, 0.0124);
+  vec3 slate = vec3(0.0155, 0.0225, 0.0390);
 
-  vec3 col = mix(voidCol, mesoCol, exp(-ry * 4.5));
-  col += slate * exp(-abs(ry - 0.06) * 11.0) * 0.58;
+  vec3 col = mix(voidCol, mesoCol, exp(-ry * 4.2));
+  col += slate * exp(-abs(ry - 0.08) * 8.5) * 0.82;
 
-  // Catatumbo horizon flash streak across water crests (cold silver-slate, zero purple)
+  // Brooding nocturnal moonlit cloud luminance so tilted ripple normals catch crisp glassy sheen at rest
+  vec3 moonDir = normalize(vec3(-0.42, 0.42, -0.80));
+  float moonAlign = max(dot(R, moonDir), 0.0);
+  col += vec3(0.028, 0.040, 0.068) * (pow(moonAlign, 6.0) * 0.42 + pow(moonAlign, 38.0) * 1.35);
+
+  float spriteDominance = smoothstep(0.05, 0.42, max(uSpriteIntensity, uSpriteAfterglow * 0.7));
+
+  // Catatumbo horizon sheet-flash streak across water crests (suppressed during crimson sprites)
   vec3 fDir = normalize(vec3(uFlashDir.x, max(uFlashDir.y, 0.08), uFlashDir.z));
   float fAlign = max(dot(R, fDir), 0.0);
-  float fStreak = pow(fAlign, 18.0) * 1.15 + pow(fAlign, 96.0) * 2.6;
-  vec3 flashCol = vec3(0.26, 0.31, 0.40);
-  col += flashCol * uFlashIntensity * fStreak * 0.48;
+  float fStreak = pow(fAlign, 18.0) * 0.95 + pow(fAlign, 96.0) * 2.4;
+  vec3 flashCol = vec3(0.24, 0.29, 0.39);
+  col += flashCol * uFlashIntensity * (1.0 - spriteDominance * 0.88) * fStreak * 0.46;
 
-  // Mesospheric Red Sprite crimson highway reflection
+  // Localized molten crimson Red Sprite reflection highway (never flooding the whole lake pink)
   float spriteEnergy = max(uSpriteIntensity, uSpriteAfterglow);
   if (spriteEnergy > 0.002) {
     vec3 sDir = normalize(vec3(uSpriteDir.x, 0.26, uSpriteDir.z));
     float sAlign = max(dot(R, sDir), 0.0);
-    float sBand = pow(sAlign, 10.0) * 0.85 + pow(sAlign, 64.0) * 2.4;
-    vec3 spriteCol = mix(vec3(0.098, 0.004, 0.014), vec3(0.85, 0.018, 0.055), clamp(uSpriteIntensity * 1.2, 0.0, 1.0));
-    col += spriteCol * (uSpriteIntensity * 1.35 + uSpriteAfterglow * 0.58) * sBand;
+    float sHighway = pow(sAlign, 16.0) * 0.55 + pow(sAlign, 84.0) * 2.8;
+    vec3 spriteCol = mix(vec3(0.14, 0.0025, 0.008), vec3(1.15, 0.012, 0.036), clamp(uSpriteIntensity * 1.15, 0.0, 1.0));
+    col += spriteCol * (uSpriteIntensity * 1.15 + uSpriteAfterglow * 0.42) * sHighway;
   }
 
   return col;
@@ -110,90 +118,155 @@ void main() {
 
   // Distance attenuation of high-frequency waves prevents far-horizon aliasing
   float detailFade = exp(-distFromCam * 0.014);
-  vec2 grad = waveGradient(xz, uTime) * (0.35 + 0.65 * detailFade);
+  vec2 baseGrad = waveGradient(xz, uTime) * (0.36 + 0.64 * detailFade);
+  vec2 grad = baseGrad;
 
-  // 8-slot interactive pointer wake ring buffer
-  for (int i = 0; i < 8; i++) {
+  // 10-slot interactive pointer wake ring buffer — crisp glassy liquid ripples
+  float wakeCrest = 0.0;
+  for (int i = 0; i < 10; i++) {
     vec4 rip = uRipples[i];
     if (rip.w > 0.001) {
       float age = uTime - rip.z;
-      if (age > 0.0 && age < 4.5) {
+      if (age > 0.0 && age < 5.2) {
         vec2 delta = xz - rip.xy;
         float d = length(delta);
-        float front = age * 2.65;
-        float env = exp(-pow((d - front) * 0.85, 2.0)) * exp(-age * 1.15) * rip.w;
+        float front = age * 2.85;
+        float env = exp(-pow((d - front) * 0.78, 2.0)) * exp(-age * 0.85) * rip.w;
         if (env > 0.0005 && d > 0.001) {
-          float waveSlope = cos((d - front) * 4.4) * env * 0.22;
+          float primary = cos((d - front) * 5.2);
+          float harmonic = sin((d - front) * 9.8) * 0.34;
+          float waveSlope = (primary + harmonic) * env * 0.44;
           grad += (delta / d) * waveSlope;
+          wakeCrest += max(primary, 0.0) * env;
         }
       }
     }
   }
 
-  // Concentric Faraday capillary rings around monolith base during Hold-to-Charge
-  float faradayGlint = 0.0;
-  if (uCharge > 0.005 && distFromOrigin > 0.7 && distFromOrigin < 7.2) {
-    float fEnv = smoothstep(0.8, 1.45, distFromOrigin) * smoothstep(6.8, 1.8, distFromOrigin);
-    // Standing 18-spatial-frequency capillary oscillation tightening radially
-    float freq = mix(11.0, 18.0, uCharge);
-    float ringWave = cos(distFromOrigin * freq - uTime * 14.0);
-    float ringSlope = ringWave * fEnv * uCharge * 0.26;
-    grad += (xz / max(distFromOrigin, 0.001)) * ringSlope;
-    faradayGlint = max(ringWave, 0.0) * fEnv * uCharge;
+  // Organic wave-modulated standing Faraday capillary waves around monolith base during charge
+  float faradayNormalEnergy = 0.0;
+  if (uCharge > 0.005 && distFromOrigin > 0.72 && distFromOrigin < 7.6) {
+    float fEnv = smoothstep(0.82, 1.55, distFromOrigin) * smoothstep(7.4, 2.0, distFromOrigin);
+    float angle = atan(xz.y, xz.x);
+    // Modulate radial phase organically with lake swells + azimuthal modes (zero painted bullseye decals)
+    float waveWarp = (baseGrad.x * 2.8 + baseGrad.y * 2.8)
+      + sin(angle * 5.0 + uTime * 1.4) * 0.16
+      + sin(angle * 9.0 - uTime * 2.1) * 0.08;
+    float organicR = distFromOrigin + waveWarp;
+    float freq = mix(9.5, 15.5, uCharge);
+    float ringWave = cos(organicR * freq - uTime * 12.5);
+    float secondary = cos(organicR * freq * 1.68 + uTime * 7.2 + angle * 3.0) * 0.35;
+    float radialSlope = (ringWave + secondary) * fEnv * uCharge * 0.34;
+    vec2 radialDir = xz / max(distFromOrigin, 0.001);
+    grad += radialDir * radialSlope;
+    // Slight tangential capillary shimmer
+    grad += vec2(-radialDir.y, radialDir.x) * sin(angle * 7.0 + organicR * 4.0 - uTime * 6.0) * fEnv * uCharge * 0.06;
+    faradayNormalEnergy = max(ringWave + secondary * 0.5, 0.0) * fEnv * uCharge;
   }
 
   vec3 N = normalize(vec3(-grad.x, 1.0, -grad.y));
   vec3 V = normalize(cameraPosition - vWorldPos);
   float NdotV = max(dot(N, V), 0.0);
 
-  // Schlick Fresnel (F0 = 0.025, power 5.0)
-  float fresnel = 0.025 + 0.975 * pow(1.0 - NdotV, 5.0);
+  // Physical Schlick Fresnel keeping dark liquid obsidian depth at steeper viewing angles
+  float fresnel = 0.028 + 0.972 * pow(1.0 - NdotV, 5.0);
 
   // Deep obsidian lake body (linear RGB)
-  vec3 deepWater = mix(vec3(0.0006, 0.0009, 0.0014), vec3(0.0015, 0.0021, 0.0034), smoothstep(-0.08, 0.08, vWaveHeight));
+  vec3 deepWater = mix(
+    vec3(0.0007, 0.0010, 0.0017),
+    vec3(0.0018, 0.0026, 0.0044),
+    smoothstep(-0.08, 0.08, vWaveHeight)
+  );
 
-  // Analytical sky & storm streak reflection
+  // Analytical sky & localized specular storm reflection
   vec3 R = reflect(-V, N);
   vec3 reflCol = sampleAnalyticalSky(R);
 
-  // Monolith reflection: 0.5x planar RTT on HIGH tier, analytical proxy on MEDIUM/LOW
+  // Monolith & scene reflection: 0.5x planar RTT on HIGH tier, liquid analytical proxy on MEDIUM/LOW
+  vec2 toCam = normalize(cameraPosition.xz);
+  vec2 proxyPos = xz + N.xz * 2.1;
+  float along = dot(proxyPos, toCam);
+  float across = length(proxyPos - toCam * along);
+
   if (uUsePlanarReflection > 0.5) {
     vec2 projUv = vReflCoord.xy / max(vReflCoord.w, 0.0001);
-    vec2 distortedUv = clamp(projUv + N.xz * (0.042 + 0.03 * uCharge), 0.002, 0.998);
+    vec2 distortedUv = clamp(projUv + N.xz * (0.048 + 0.032 * uCharge), 0.002, 0.998);
     vec3 planarSample = texture2D(uReflectionMap, distortedUv).rgb;
-    float planarWeight = smoothstep(75.0, 6.0, distFromOrigin);
-    reflCol = mix(reflCol, planarSample, planarWeight * 0.88);
+    float planarWeight = smoothstep(76.0, 6.0, distFromOrigin);
+    // Keep peak-discharge water dark liquid obsidian with crisp localized reflections (never a flat pink sheet)
+    float dischargeAtten = mix(0.84, 0.38, smoothstep(0.08, 0.88, uSpriteIntensity + uDischarge * 0.55));
+    reflCol = mix(reflCol, planarSample * dischargeAtten, planarWeight * 0.82);
   } else {
-    // Soft inverted radial crimson glow proxy beneath the monolith perturbed by wave normals
-    vec2 proxyPos = xz + N.xz * 2.4;
-    float monoEnergy = clamp(uInducedFlash * 0.85 + uCharge * 1.1 + uDischarge * 1.8, 0.0, 2.2);
-    if (monoEnergy > 0.01) {
-      // Elongated along view ray toward camera like a shimmering water reflection
-      vec2 toCam = normalize(cameraPosition.xz);
-      float along = dot(proxyPos, toCam);
-      float across = length(proxyPos - toCam * along);
-      float streakMask = smoothstep(-1.5, 1.0, along) * exp(-max(along, 0.0) * 0.19) * exp(-(across * across) * 0.32);
-      vec3 crimsonProxy = mix(vec3(0.18, 0.004, 0.012), vec3(1.05, 0.025, 0.068), clamp(uDischarge + uCharge * 0.5, 0.0, 1.0));
-      reflCol += crimsonProxy * streakMask * monoEnergy * 0.72;
-    }
+    // Resting dark-monolith silhouette occlusion + liquid wave-broken basalt reflection on MEDIUM/LOW (mobile)
+    float silWidth = mix(1.6, 0.58, clamp(along / 16.0, 0.0, 1.0));
+    float silMask = smoothstep(-0.6, 0.6, along) * smoothstep(18.0, 1.2, along)
+      * smoothstep(silWidth * 1.18, silWidth * 0.42, across);
+    reflCol *= 1.0 - silMask * 0.84;
+
+    // Liquid wave-shimmering moonlit sky crests + cold rim reflection framing the monolith on mobile
+    float waveGlint = pow(clamp(abs(N.x) * 3.8 + max(N.z, 0.0) * 4.2, 0.0, 1.0), 2.4);
+    reflCol += vec3(0.018, 0.026, 0.046) * waveGlint * (1.0 - silMask * 0.75);
+
+    float silEdge = smoothstep(-0.1, 0.6, along) * smoothstep(14.5, 1.2, along)
+      * exp(-pow((across - silWidth * 0.95) / 0.26, 2.0));
+    reflCol += vec3(0.042, 0.058, 0.095) * silEdge * (0.35 + 0.85 * waveGlint);
   }
 
-  // Subtle crimson rim shimmer on Faraday capillary ring crests
-  if (faradayGlint > 0.001) {
-    reflCol += vec3(0.78, 0.016, 0.048) * pow(faradayGlint, 2.2) * (0.28 + 0.65 * uCharge);
+  // Shimmering vertical crimson heartline & monolith core reflection highway (ALL tiers, anchors Act III!)
+  float monoEnergy = clamp(
+    uHeartline * 1.35 + uInducedFlash * 0.65 + uCharge * 1.05 + uDischarge * 1.55,
+    0.0,
+    2.2
+  );
+  if (monoEnergy > 0.01) {
+    float rippleShimmer = 0.55 + 0.45 * smoothstep(-0.04, 0.09, N.z * toCam.y + N.x * toCam.x + abs(N.x) * 0.4);
+    float narrowRibbon = smoothstep(-0.4, 0.8, along) * exp(-max(along, 0.0) * 0.16) * exp(-(across * across) * 1.15);
+    float widerGlow = smoothstep(-0.8, 1.0, along) * exp(-max(along, 0.0) * 0.20) * exp(-(across * across) * 0.24);
+    vec3 heartCrimson = mix(
+      vec3(0.75, 0.006, 0.018),
+      vec3(1.55, 0.016, 0.044),
+      clamp(uDischarge * 0.8 + uCharge * 0.4 + uHeartline * 0.35, 0.0, 1.0)
+    );
+    float tierBoost = uUsePlanarReflection > 0.5 ? 0.58 : 0.92;
+    reflCol += heartCrimson * (narrowRibbon * 1.15 + widerGlow * 0.28) * monoEnergy * rippleShimmer * tierBoost;
   }
 
-  // Waterline meniscus contact glow right around monolith base
-  float baseRing = exp(-pow((distFromOrigin - 1.55) / 0.72, 2.0));
-  float baseEnergy = uCharge * 0.65 + uDischarge * 1.2 + uInducedFlash * 0.35;
-  vec3 col = mix(deepWater, reflCol, clamp(fresnel * 1.18, 0.0, 1.0));
-  col += vec3(0.58, 0.012, 0.034) * baseRing * baseEnergy * (0.14 + 0.22 * max(N.x + N.z, 0.0));
+  // Crisp localized specular reflection of the monolith core on perturbed Faraday ripples
+  if (faradayNormalEnergy > 0.001) {
+    vec3 coreDir = normalize(vec3(-xz.x, 3.2, -xz.y));
+    vec3 H = normalize(coreDir + V);
+    float spec = pow(max(dot(N, H), 0.0), 42.0);
+    reflCol += vec3(1.05, 0.012, 0.032) * (spec * 1.45 + faradayNormalEnergy * 0.16) * uCharge;
+  }
 
-  // Seamless radial exponential horizon fog matching sky.frag.glsl
-  float fogFactor = 1.0 - exp(-pow(distFromOrigin * 0.0145, 2.35));
+  // Delicate grazing silver-slate specular sheen on pointer wake crests so Act I ripples feel unmistakably alive
+  if (wakeCrest > 0.001) {
+    vec3 wakeLight = vec3(0.055, 0.078, 0.125) + vec3(0.32, 0.008, 0.022) * (uCharge * 0.5 + uSpriteAfterglow * 0.35);
+    reflCol += wakeLight * pow(clamp(wakeCrest, 0.0, 1.6), 1.35) * (0.42 + 0.58 * fresnel);
+  }
+
+  vec3 col = mix(deepWater, reflCol, clamp(fresnel * 0.94, 0.028, 0.88));
+
+  // Subtle meniscus contact light right around monolith waterline
+  float baseRing = exp(-pow((distFromOrigin - 1.52) / 0.68, 2.0));
+  float baseEnergy = uCharge * 0.55 + uDischarge * 1.05 + uHeartline * 0.42 + uInducedFlash * 0.25;
+  col += vec3(0.62, 0.008, 0.022) * baseRing * baseEnergy * (0.14 + 0.24 * max(N.x + N.z, 0.0));
+
+  // Seamless radial exponential horizon fog matching sky.frag.glsl (ZERO hard black bar!)
+  vec3 horizDir = normalize(vec3(vWorldPos.x, 0.0, vWorldPos.z) + vec3(0.0, 0.0, -0.0001));
+  vec3 sDirFlat = normalize(vec3(uSpriteDir.x, 0.0, uSpriteDir.z));
+  vec3 fDirFlat = normalize(vec3(uFlashDir.x, 0.0, uFlashDir.z));
+  float spriteDominance = smoothstep(0.05, 0.42, max(uSpriteIntensity, uSpriteAfterglow * 0.7));
+  float spriteAz = pow(max(dot(horizDir, sDirFlat), 0.0), 3.0);
+  float flashAz = pow(max(dot(horizDir, fDirFlat), 0.0), 2.5);
+
+  vec3 horizonBase = vec3(0.0044, 0.0066, 0.0118);
+  vec3 horizonFlash = vec3(0.036, 0.046, 0.068) * uFlashIntensity * (1.0 - spriteDominance * 0.88) * (0.45 + 0.55 * flashAz);
+  vec3 horizonCrimson = vec3(0.072, 0.0020, 0.0062) * (uSpriteIntensity * 0.88 + uSpriteAfterglow * 0.48 + uCharge * 0.26) * (0.32 + 0.68 * spriteAz);
+  vec3 horizonFog = horizonBase + horizonFlash + horizonCrimson;
+
+  float fogFactor = 1.0 - exp(-pow(distFromOrigin * 0.0155, 2.15));
   fogFactor = clamp(fogFactor + smoothstep(82.0, 118.0, distFromOrigin), 0.0, 1.0);
-  vec3 voidCol = vec3(0.00091, 0.00121, 0.00182);
-  vec3 horizonFog = voidCol + vec3(0.018, 0.0018, 0.0042) * (uSpriteAfterglow * 0.65 + uFlashIntensity * 0.35 + uCharge * 0.22);
   col = mix(col, horizonFog, fogFactor);
 
   gl_FragColor = vec4(col, 1.0);
