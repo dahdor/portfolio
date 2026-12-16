@@ -99,7 +99,12 @@ export class Stage {
     this.room = new GalleryRoom(this.scene);
     this.atlas = createStencilAtlas();
     this.monolith = buildMonolith(this.atlas.texture, this.atlas.slots.DAHDOR, this.isMobile);
-    this.shells = new ExcessShells(this.atlas.texture, this.atlas.slots, this.isMobile);
+    this.shells = new ExcessShells(
+      this.atlas.texture,
+      this.atlas.slots,
+      this.isMobile,
+      this.monolith.mesh.geometry,
+    );
     this.debris = new DebrisSystem(this.scene, this.isMobile);
     this.debris.setPixelRatio(this.dpr);
     this.fracturePlane = new FracturePlane(this.scene);
@@ -129,9 +134,11 @@ export class Stage {
     this.camState.yOffset = this.isMobile ? 0.05 : -0.02;
     this.camState.lookY = -0.34;
     this.camera.fov = this.camState.fov;
-    this.camera.position.set(0, this.camState.yOffset, this.camState.z);
+    const camY = Math.sin(0.06) * this.camState.z * 0.45 + this.camState.yOffset;
+    this.camera.position.set(0, camY, this.camState.z);
     this.camera.lookAt(0, this.camState.lookY, 0);
     this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld(true);
   }
 
   private applyResponsiveFraming(): void {
@@ -161,7 +168,8 @@ export class Stage {
       z: targetZ,
       fov: targetFov,
       lookY: -0.34,
-      duration: 1.35,
+      delay: 0.25,
+      duration: 1.15,
       ease: 'power3.out',
       onUpdate: () => {
         this.camera.fov = this.camState.fov;

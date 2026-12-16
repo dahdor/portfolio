@@ -13,64 +13,89 @@ interface ShellSpec {
   restRot: THREE.Euler;
   cleaveDir: THREE.Vector3;
   spinAxis: THREE.Vector3;
+  stencilOffsetX: number;
   stencilOffsetY: number;
   cutPlaneNormal: THREE.Vector3;
   cutPlaneOffset: number;
   seedOffset: number;
+  topLeftTaper: number;
+  topRightTaper: number;
+  crownSlope: number;
+  bottomMiterIntercept: number | null;
 }
 
 const SHELL_SPECS: readonly ShellSpec[] = [
   {
     name: 'NOISE',
     threshold: SHELL_THRESHOLDS[0],
-    size: [0.92, 1.06, 0.78],
-    restPos: new THREE.Vector3(0.28, 0.76, 0.18),
-    restRot: new THREE.Euler(0.01, 0.12, -0.015),
+    size: [0.80, 1.06, 0.64],
+    restPos: new THREE.Vector3(0.22, 0.77, 0.24),
+    restRot: new THREE.Euler(0.01, 0.10, -0.012),
     cleaveDir: new THREE.Vector3(1.65, 0.62, 0.85),
     spinAxis: new THREE.Vector3(0.38, 0.86, -0.52).normalize(),
-    stencilOffsetY: 0.06,
-    cutPlaneNormal: new THREE.Vector3(-0.995, -0.1, 0).normalize(),
-    cutPlaneOffset: 0.415,
+    stencilOffsetX: 0.03,
+    stencilOffsetY: 0.02,
+    cutPlaneNormal: new THREE.Vector3(-0.996, -0.08, 0).normalize(),
+    cutPlaneOffset: 0.36,
     seedOffset: 1.7,
+    topLeftTaper: 0.0,
+    topRightTaper: 0.25,
+    crownSlope: -0.06,
+    bottomMiterIntercept: null,
   },
   {
     name: 'HYPE',
     threshold: SHELL_THRESHOLDS[1],
-    size: [0.76, 1.56, 0.86],
-    restPos: new THREE.Vector3(-0.42, 0.34, 0.10),
-    restRot: new THREE.Euler(-0.01, -0.14, 0.01),
+    size: [0.70, 1.56, 0.68],
+    restPos: new THREE.Vector3(-0.37, 0.44, 0.18),
+    restRot: new THREE.Euler(-0.008, -0.11, 0.008),
     cleaveDir: new THREE.Vector3(-1.72, 0.28, 0.48),
     spinAxis: new THREE.Vector3(-0.34, -0.8, 0.56).normalize(),
-    stencilOffsetY: 0.08,
-    cutPlaneNormal: new THREE.Vector3(0.995, 0.1, 0).normalize(),
-    cutPlaneOffset: 0.34,
+    stencilOffsetX: -0.03,
+    stencilOffsetY: 0.07,
+    cutPlaneNormal: new THREE.Vector3(0.996, 0.08, 0).normalize(),
+    cutPlaneOffset: 0.31,
     seedOffset: 7.3,
+    topLeftTaper: 0.27,
+    topRightTaper: 0.0,
+    crownSlope: 0.06,
+    bottomMiterIntercept: -0.24,
   },
   {
     name: 'BLOAT',
     threshold: SHELL_THRESHOLDS[2],
-    size: [1.06, 0.74, 0.56],
-    restPos: new THREE.Vector3(0.14, -0.05, 0.39),
-    restRot: new THREE.Euler(0.015, 0.08, -0.01),
+    size: [0.88, 0.64, 0.44],
+    restPos: new THREE.Vector3(0.08, 0.02, 0.37),
+    restRot: new THREE.Euler(0.01, 0.06, -0.008),
     cleaveDir: new THREE.Vector3(-0.68, -0.36, 1.62),
     spinAxis: new THREE.Vector3(0.84, -0.38, 0.32).normalize(),
-    stencilOffsetY: -0.02,
-    cutPlaneNormal: new THREE.Vector3(0.05, 0.998, 0).normalize(),
-    cutPlaneOffset: 0.33,
+    stencilOffsetX: 0.0,
+    stencilOffsetY: 0.03,
+    cutPlaneNormal: new THREE.Vector3(0.04, 0.999, 0).normalize(),
+    cutPlaneOffset: 0.28,
     seedOffset: 13.9,
+    topLeftTaper: 0.0,
+    topRightTaper: 0.05,
+    crownSlope: 0.0,
+    bottomMiterIntercept: -0.23,
   },
   {
     name: 'EGO',
     threshold: SHELL_THRESHOLDS[3],
-    size: [0.76, 1.44, 0.76],
-    restPos: new THREE.Vector3(0.54, 0.22, -0.14),
-    restRot: new THREE.Euler(0.0, 0.44, 0.015),
+    size: [0.66, 1.14, 0.58],
+    restPos: new THREE.Vector3(0.58, 0.48, 0.04),
+    restRot: new THREE.Euler(0.0, 0.50, 0.01),
     cleaveDir: new THREE.Vector3(1.58, 0.52, -0.96),
     spinAxis: new THREE.Vector3(-0.52, 0.74, 0.42).normalize(),
-    stencilOffsetY: 0.08,
-    cutPlaneNormal: new THREE.Vector3(-0.995, 0.1, 0).normalize(),
-    cutPlaneOffset: 0.34,
+    stencilOffsetX: -0.02,
+    stencilOffsetY: 0.06,
+    cutPlaneNormal: new THREE.Vector3(-0.996, 0.08, 0).normalize(),
+    cutPlaneOffset: 0.29,
     seedOffset: 21.4,
+    topLeftTaper: 0.02,
+    topRightTaper: 0.22,
+    crownSlope: -0.06,
+    bottomMiterIntercept: -0.14,
   },
 ];
 
@@ -83,6 +108,7 @@ export interface CleaveEvent {
 
 interface ShellRuntime {
   spec: ShellSpec;
+  restPos: THREE.Vector3;
   mesh: THREE.Mesh;
   uniforms: StoneMaterialUniforms;
   cleaved: boolean;
@@ -94,8 +120,8 @@ interface ShellRuntime {
 
 function createQuarryMantleGeometry(spec: ShellSpec, isMobile: boolean): THREE.BufferGeometry {
   const [w, h, d] = spec.size;
-  const segX = isMobile ? 9 : 14;
-  const segY = isMobile ? 11 : 16;
+  const segX = isMobile ? 10 : 16;
+  const segY = isMobile ? 12 : 18;
   const segZ = isMobile ? 7 : 10;
 
   const box = new THREE.BoxGeometry(w, h, d, segX, segY, segZ);
@@ -111,6 +137,9 @@ function createQuarryMantleGeometry(spec: ShellSpec, isMobile: boolean): THREE.B
   const hd = d * 0.5;
   const s = spec.seedOffset;
 
+  const cosY = Math.cos(spec.restRot.y);
+  const sinY = Math.sin(spec.restRot.y);
+
   for (let i = 0; i < vCount; i++) {
     let x = pos.getX(i);
     let y = pos.getY(i);
@@ -125,10 +154,25 @@ function createQuarryMantleGeometry(spec: ShellSpec, isMobile: boolean): THREE.B
 
     const isFrontFace = nz > 0.94;
 
+    // Architectural crown taper on upper outer shoulders (~18–22 deg) so 00/04 reads as one cohesive tapered stele mantle
+    if (ny > 0.08) {
+      const upperT = (ny - 0.08) / 0.92;
+      if (nx < 0 && spec.topLeftTaper > 0) {
+        const pull = spec.topLeftTaper * upperT * (-nx);
+        x += pull;
+      } else if (nx > 0 && spec.topRightTaper > 0) {
+        const pull = spec.topRightTaper * upperT * nx;
+        x -= pull;
+      }
+      if (spec.crownSlope !== 0) {
+        y += nx * spec.crownSlope * upperT;
+      }
+    }
+
     // Crisp 45-degree chiseled architectural edge bevels (zero pillow rounding)
-    const bevelCutXY = Math.max(0, ax + ay - 1.88) * 0.055;
-    const bevelCutXZ = Math.max(0, ax + az - 1.88) * 0.055;
-    const bevelCutYZ = Math.max(0, ay + az - 1.88) * 0.055;
+    const bevelCutXY = Math.max(0, ax + ay - 1.88) * 0.048;
+    const bevelCutXZ = Math.max(0, ax + az - 1.88) * 0.048;
+    const bevelCutYZ = Math.max(0, ay + az - 1.88) * 0.048;
 
     if (bevelCutXY > 0) {
       x -= Math.sign(nx) * bevelCutXY;
@@ -143,11 +187,21 @@ function createQuarryMantleGeometry(spec: ShellSpec, isMobile: boolean): THREE.B
       if (!isFrontFace) z -= Math.sign(nz) * bevelCutYZ;
     }
 
-    // Subtle upward architectural batter on side flanks while preserving dead-flat front stencil plane
-    const batter = 1 - ny * 0.035;
+    // Subtle upward architectural batter on flanks while preserving dead-flat front stencil plane
+    const batter = 1 - ny * 0.032;
     x *= batter;
     if (!isFrontFace) {
       z *= batter;
+    }
+
+    // Diagonal bottom miter matching the monolith's mason's line so raw basalt base never pierces any slab
+    if (spec.bottomMiterIntercept !== null) {
+      const wx = spec.restPos.x + x * cosY + z * sinY;
+      const minWorldY = 0.315 * wx + spec.bottomMiterIntercept;
+      const minLocalY = minWorldY - spec.restPos.y;
+      if (y < minLocalY) {
+        y = minLocalY;
+      }
     }
 
     // Angular planar quarry fracture facets on sides/back; crisp dressed stone face on front (+z)
@@ -157,23 +211,28 @@ function createQuarryMantleGeometry(spec: ShellSpec, isMobile: boolean): THREE.B
     const microChip = fbm3(x * 6.4 - s, y * 6.4 + s, z * 6.4, 2);
 
     if (isFrontFace) {
-      // Nearly planar dressed limestone ashlar face so fragment-space lapidary engraving is razor-crisp
-      const frontDisp = (strata * 0.0045 + microChip * 0.0022);
+      const frontDisp = strata * 0.0042 + microChip * 0.002;
       z = hd + frontDisp;
       rawMasks[i] = 0.24;
       chiselMasks[i] = 0.0;
       cavityAos[i] = 0.84 + 0.16 * smoothstep(0.05, 0.7, 1 - cellEdge);
     } else {
-      // Sharp faceted quarried block flanks & backs
       const fractureDisp =
-        cellEdge * 0.036 + wf.planeProj * 0.044 + strata * 0.026 + microChip * 0.011 - 0.014;
+        cellEdge * 0.032 + wf.planeProj * 0.038 + strata * 0.022 + microChip * 0.01 - 0.012;
 
       if (ax >= ay && ax >= az) {
         x += Math.sign(nx) * fractureDisp;
       } else if (ay >= ax && ay >= az) {
-        y += Math.sign(ny) * fractureDisp * 0.85;
+        y += Math.sign(ny) * fractureDisp * 0.75;
       } else {
         z += Math.sign(nz) * fractureDisp;
+      }
+
+      // Re-enforce bottom miter after fracture displacement so bottom vertices stay cleanly above the raw base
+      if (spec.bottomMiterIntercept !== null) {
+        const wx = spec.restPos.x + x * cosY + z * sinY;
+        const minLocalY = 0.315 * wx + spec.bottomMiterIntercept - spec.restPos.y;
+        if (y < minLocalY) y = minLocalY;
       }
 
       rawMasks[i] = 0.88;
@@ -195,6 +254,52 @@ function createQuarryMantleGeometry(spec: ShellSpec, isMobile: boolean): THREE.B
   return sharp;
 }
 
+// Compute deterministic outward front-normal push so ZERO monolith vertices can ever pierce a shell's front face
+function computeClearanceAdjustedPos(
+  spec: ShellSpec,
+  shellGeo: THREE.BufferGeometry,
+  monolithGeo?: THREE.BufferGeometry,
+): THREE.Vector3 {
+  const adjusted = spec.restPos.clone();
+  if (!monolithGeo) return adjusted;
+
+  shellGeo.computeBoundingBox();
+  const bbox = shellGeo.boundingBox!;
+  const frontZ = spec.size[2] * 0.5;
+  const clearanceMargin = 0.048;
+
+  const quat = new THREE.Quaternion().setFromEuler(spec.restRot);
+  const invQuat = quat.clone().invert();
+  const monoPos = monolithGeo.getAttribute('position') as THREE.BufferAttribute;
+  const localPt = new THREE.Vector3();
+
+  let maxPenetration = 0;
+  for (let i = 0; i < monoPos.count; i++) {
+    localPt
+      .set(monoPos.getX(i), monoPos.getY(i), monoPos.getZ(i))
+      .sub(adjusted)
+      .applyQuaternion(invQuat);
+
+    if (
+      localPt.x >= bbox.min.x - 0.04 &&
+      localPt.x <= bbox.max.x + 0.04 &&
+      localPt.y >= bbox.min.y - 0.04 &&
+      localPt.y <= bbox.max.y + 0.04
+    ) {
+      const penetration = localPt.z - (frontZ - clearanceMargin);
+      if (penetration > maxPenetration) {
+        maxPenetration = penetration;
+      }
+    }
+  }
+
+  if (maxPenetration > 0) {
+    const frontNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(quat).normalize();
+    adjusted.addScaledVector(frontNormal, maxPenetration);
+  }
+  return adjusted;
+}
+
 export class ExcessShells {
   readonly group = new THREE.Group();
   private shells: ShellRuntime[] = [];
@@ -208,13 +313,15 @@ export class ExcessShells {
     stencilAtlas: THREE.Texture,
     slots: Record<StencilKey, StencilSlot>,
     isMobile: boolean,
+    monolithGeometry?: THREE.BufferGeometry,
   ) {
     this.group.position.set(0, -0.2, 0);
 
     SHELL_SPECS.forEach((spec, idx) => {
       const [w, , d] = spec.size;
       const geo = createQuarryMantleGeometry(spec, isMobile);
-      const stencilW = Math.min(w * 0.78, 0.68);
+      const restPos = computeClearanceAdjustedPos(spec, geo, monolithGeometry);
+      const stencilW = Math.min(w * 0.74, 0.62);
       const stencilH = stencilW * 0.22;
 
       const { material, uniforms } = createStoneMaterial({
@@ -230,7 +337,7 @@ export class ExcessShells {
           planeNormal: new THREE.Vector3(0, 0, 1),
           planeOffset: d * 0.5,
           planeTolerance: 0.048,
-          center: new THREE.Vector3(0, spec.stencilOffsetY, d * 0.5),
+          center: new THREE.Vector3(spec.stencilOffsetX, spec.stencilOffsetY, d * 0.5),
           right: new THREE.Vector3(1, 0, 0),
           up: new THREE.Vector3(0, 1, 0),
           width: stencilW,
@@ -251,12 +358,13 @@ export class ExcessShells {
       mesh.userData.shellName = spec.name;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.position.copy(spec.restPos);
+      mesh.position.copy(restPos);
       mesh.rotation.copy(spec.restRot);
       this.group.add(mesh);
 
       this.shells.push({
         spec,
+        restPos,
         mesh,
         uniforms,
         cleaved: false,
@@ -297,7 +405,7 @@ export class ExcessShells {
       s.currentTension = 0;
       s.mesh.visible = true;
       s.mesh.castShadow = true;
-      s.mesh.position.copy(s.spec.restPos);
+      s.mesh.position.copy(s.restPos);
       s.mesh.rotation.copy(s.spec.restRot);
       s.mesh.scale.setScalar(1);
       s.uniforms.uTension.value = 0;
@@ -317,7 +425,7 @@ export class ExcessShells {
 
     for (let i = 0; i < this.shells.length; i++) {
       const s = this.shells[i];
-      const { spec, mesh } = s;
+      const { spec, mesh, restPos } = s;
 
       if (reducedMotion) {
         mesh.visible = false;
@@ -338,7 +446,7 @@ export class ExcessShells {
         if (!s.cleaved) {
           s.cleaved = true;
           s.cleavedTime = 0;
-          this.worldOriginTmp.copy(spec.restPos).add(this.group.position);
+          this.worldOriginTmp.copy(restPos).add(this.group.position);
           onCleave({
             index: i,
             name: spec.name,
@@ -363,7 +471,7 @@ export class ExcessShells {
           const eased = 1 - Math.pow(1 - flyT, 2.15);
           const gravityDrop = -2.95 * flyT * flyT;
 
-          mesh.position.copy(spec.restPos);
+          mesh.position.copy(restPos);
           mesh.position.x += spec.cleaveDir.x * eased * 2.25;
           mesh.position.y += spec.cleaveDir.y * eased * 1.35 + gravityDrop;
           mesh.position.z += spec.cleaveDir.z * eased * 1.95;
@@ -396,7 +504,7 @@ export class ExcessShells {
         const vibX = Math.sin(time * 58 + i * 3.1) * vibAmp;
         const vibY = Math.cos(time * 64 + i * 1.7) * vibAmp;
 
-        mesh.position.copy(spec.restPos);
+        mesh.position.copy(restPos);
         mesh.position.addScaledVector(spec.cleaveDir, creep * 0.42);
         mesh.position.x += vibX;
         mesh.position.y += vibY;

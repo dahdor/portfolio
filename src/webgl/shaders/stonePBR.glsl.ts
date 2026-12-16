@@ -151,7 +151,7 @@ export function createStoneMaterial(opts: StoneMaterialOptions): {
     envMapIntensity: opts.envMapIntensity ?? (opts.isBasalt ? 0.42 : 0.36),
   });
 
-  material.customProgramCacheKey = () => (opts.isBasalt ? 'non-finito-basalt-v3' : 'non-finito-tufa-v3');
+  material.customProgramCacheKey = () => (opts.isBasalt ? 'non-finito-basalt-v4' : 'non-finito-tufa-v4');
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -252,16 +252,28 @@ export function createStoneMaterial(opts: StoneMaterialOptions): {
         stoneCol = mix(stoneCol, uVeinColor, vein * (1.0 - vRawMask * 0.55));
         stoneCol += (broadVar * 0.022 + fineGrain * 0.011 + microPore * 0.007) * (uIsBasalt > 0.5 ? 0.52 : 1.35);
 
-        // Per-pixel gradina toothed-chisel flute evaluation (shared between color and normal perturbation)
-        float flutePhase = vObjPos.y * 44.0 + vObjPos.z * 11.5 + (vnoise3(vObjPos * 3.6) - 0.5) * 1.2;
-        float fluteStroke = 0.72 + 0.28 * vnoise3(vec3(vObjPos.x * 3.5, vObjPos.y * 4.8, vObjPos.z * 8.2));
-        float fluteAa = 1.0 - smoothstep(1.1, 3.0, fwidth(flutePhase));
-        float fluteVal = (sin(flutePhase) * 0.72 + sin(flutePhase * 2.0 + 0.35) * 0.22) * fluteStroke;
-        float activeFlute = vChiselMask * fluteAa * (1.0 - vRawMask);
-        if (activeFlute > 0.01) {
-          float grooveValley = smoothstep(0.25, -0.82, fluteVal);
-          float grooveDust = grooveValley * (0.55 + 0.45 * vnoise3(vObjPos * 28.0));
-          stoneCol = mix(stoneCol, uDustColor * 0.92, activeFlute * grooveDust * 0.14);
+        // Per-fragment left-flank gradina toothed-chisel flutes (analytical plane mask, crisp museum toolmarks)
+        float activeFlute = 0.0;
+        float fluteVal = 0.0;
+        float flutePhase = 0.0;
+        float fluteStroke = 1.0;
+        if (uIsBasalt > 0.5 && vRawMask < 0.25) {
+          vec3 fluteN = normalize(vec3(-0.91, 0.09, 0.405));
+          float distFlute = abs(dot(vObjPos, fluteN) - 0.60);
+          float flutePlane = 1.0 - smoothstep(0.008, 0.022, distFlute);
+          float fluteFacing = smoothstep(0.72, 0.90, dot(normalize(vObjNormal), fluteN));
+          float fluteSpan = smoothstep(-0.32, -0.18, vObjPos.y) * (1.0 - smoothstep(1.04, 1.18, vObjPos.y));
+          float fluteMask = flutePlane * fluteFacing * fluteSpan * (1.0 - smoothstep(0.02, 0.20, vRawMask));
+          flutePhase = vObjPos.y * 92.0 + vObjPos.z * 18.0 + (vnoise3(vObjPos * 5.2) - 0.5) * 0.85;
+          fluteStroke = 0.76 + 0.24 * vnoise3(vec3(vObjPos.x * 4.5, vObjPos.y * 6.0, vObjPos.z * 9.5));
+          float fluteAa = 1.0 - smoothstep(1.0, 2.8, fwidth(flutePhase));
+          fluteVal = (sin(flutePhase) * 0.74 + sin(flutePhase * 2.0 + 0.35) * 0.20) * fluteStroke;
+          activeFlute = fluteMask * fluteAa;
+          if (activeFlute > 0.01) {
+            float grooveValley = smoothstep(0.25, -0.82, fluteVal);
+            float grooveDust = grooveValley * (0.55 + 0.45 * vnoise3(vObjPos * 36.0));
+            stoneCol = mix(stoneCol, uDustColor * 0.92, activeFlute * grooveDust * 0.058);
+          }
         }
 
         // Raw quarry faces gather subtle pale mineral dust in recessed fractures; limestone deepens crevices
@@ -310,17 +322,27 @@ export function createStoneMaterial(opts: StoneMaterialOptions): {
           }
         }
 
-        // Thin architectural vermilion mason's chalk line with rock-pore breakup and crevice attenuation
-        float chalkJitter = (vnoise3(vObjPos * 38.0) - 0.5) * 0.0038;
+        // Thin architectural vermilion mason's chalk line with fwidth AA and front-only gating on outer shells
+        float jitterAmp = uIsBasalt > 0.5 ? 0.0032 : 0.0018;
+        float chalkJitter = (vnoise3(vObjPos * 38.0) - 0.5) * jitterAmp;
         float planeDist = abs(dot(vObjPos, uCutPlaneNormal) - uCutPlaneOffset + chalkJitter);
-        float lineWidth = mix(0.0024, 0.0052, uTension);
-        float lineCore = 1.0 - smoothstep(lineWidth * 0.28, lineWidth, planeDist);
-        float chalkGrain = smoothstep(0.24, 0.68, vnoise3(vObjPos * 74.0) * 0.65 + vnoise3(vObjPos * 28.0) * 0.35);
+        float pdFw = max(fwidth(planeDist), 0.0005);
+        float baseWidth = mix(0.0028, 0.0056, uTension);
+        float aaOuter = max(baseWidth, pdFw * 1.45);
+        float aaInner = min(aaOuter * 0.42, max(baseWidth * 0.28, pdFw * 0.45));
+        float lineCore = 1.0 - smoothstep(aaInner, aaOuter, planeDist);
+        float coverageScale = clamp(baseWidth / max(aaOuter, 0.0001), 0.58, 1.0);
+        float chalkGrain = smoothstep(0.20, 0.65, vnoise3(vObjPos * 74.0) * 0.65 + vnoise3(vObjPos * 28.0) * 0.35);
         float creviceMask = smoothstep(0.46, 0.84, clamp(vCavityAo, 0.0, 1.0));
+        float shellFrontGate = uIsBasalt > 0.5
+          ? 1.0
+          : smoothstep(0.35, 0.58, dot(normalize(vObjNormal), vec3(0.0, 0.0, 1.0)));
         float lineAlpha =
           lineCore *
-          mix(0.32, 1.0, chalkGrain) *
-          mix(0.45, 1.0, creviceMask) *
+          coverageScale *
+          shellFrontGate *
+          mix(0.45, 1.0, chalkGrain) *
+          mix(0.55, 1.0, creviceMask) *
           clamp(uLineBaseOpacity + uTension * 0.75, 0.0, 1.0);
         vec3 vermilionLinear = vec3(0.58, 0.02, 0.018);
         stoneCol = mix(stoneCol, vermilionLinear, lineAlpha);
@@ -350,12 +372,12 @@ export function createStoneMaterial(opts: StoneMaterialOptions): {
         vec3 viewGrad = vNormCol0 * objGrad.x + vNormCol1 * objGrad.y + vNormCol2 * objGrad.z;
         normal = normalize(normal - viewGrad * grainAmp);
 
-        // Analytical per-pixel gradina toothed-chisel flute normal perturbation (zero vertex aliasing)
+        // Analytical per-pixel gradina toothed-chisel flute normal perturbation (crisp museum micro-grooves)
         if (activeFlute > 0.01) {
-          float dFlute = (cos(flutePhase) * 0.72 + cos(flutePhase * 2.0 + 0.35) * 0.44) * fluteStroke;
-          vec3 fluteAxisObj = normalize(vec3(0.0, 44.0, 11.5));
+          float dFlute = (cos(flutePhase) * 0.74 + cos(flutePhase * 2.0 + 0.35) * 0.40) * fluteStroke;
+          vec3 fluteAxisObj = normalize(vec3(0.0, 92.0, 18.0));
           vec3 fluteAxisView = normalize(vNormCol0 * fluteAxisObj.x + vNormCol1 * fluteAxisObj.y + vNormCol2 * fluteAxisObj.z);
-          normal = normalize(normal - fluteAxisView * (dFlute * activeFlute * 0.26));
+          normal = normalize(normal - fluteAxisView * (dFlute * activeFlute * 0.11));
         }
 
         // Analytical object-space tangent frame for V-cut lapidary stencil relief

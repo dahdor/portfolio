@@ -47,12 +47,14 @@ export class FissureOverlay {
   private buildFaultGeometry(): void {
     // Diagonal architectural fracture passing cleanly below the 1996 text & <hr>
     const isNarrow = window.innerWidth <= 720;
-    const segments = isNarrow ? 18 : 26;
-    const jitterScale = isNarrow ? 0.55 : 1.0;
+    const segments = isNarrow ? 24 : 26;
+    const aspectScale = isNarrow
+      ? Math.min(0.45, (window.innerWidth / Math.max(1, window.innerHeight)) * 0.76)
+      : 1.0;
     const pts: FaultPoint[] = [];
 
-    const startY = isNarrow ? 0.56 : 0.62;
-    const endY = isNarrow ? 0.34 : 0.22;
+    const startY = isNarrow ? 0.55 : 0.62;
+    const endY = isNarrow ? 0.35 : 0.22;
 
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
@@ -61,12 +63,26 @@ export class FissureOverlay {
       const rawJitter =
         i === 0 || i === segments
           ? 0
-          : Math.sin(i * 2.35) * 0.017 +
-            Math.cos(i * 5.1) * 0.009 +
-            Math.sin(i * 9.7) * 0.0045;
-      const jitter = rawJitter * jitterScale;
+          : isNarrow
+            ? Math.sin(t * Math.PI * 3.4 + 0.4) * 0.015 +
+              Math.cos(t * Math.PI * 7.2) * 0.006 +
+              Math.sin(t * Math.PI * 13.0) * 0.0025
+            : Math.sin(i * 2.35) * 0.017 +
+              Math.cos(i * 5.1) * 0.009 +
+              Math.sin(i * 9.7) * 0.0045;
+      const jitter = rawJitter * aspectScale;
       pts.push({ nx, ny: Math.max(0.18, Math.min(0.86, baseY + jitter)) });
     }
+
+    if (isNarrow && pts.length > 2) {
+      const smoothed = pts.map((p) => ({ ...p }));
+      for (let i = 1; i < pts.length - 1; i++) {
+        smoothed[i].ny = pts[i - 1].ny * 0.22 + pts[i].ny * 0.56 + pts[i + 1].ny * 0.22;
+      }
+      this.normalizedFault = smoothed;
+      return;
+    }
+
     this.normalizedFault = pts;
   }
 

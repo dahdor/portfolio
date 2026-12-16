@@ -79,6 +79,8 @@ export class FracturePlane {
 
   private isAnimating = false;
   private elapsed = 0;
+  private viewW = 4.2;
+  private viewH = 2.6;
   private onCompleteCallback: (() => void) | null = null;
 
   constructor(scene: THREE.Scene) {
@@ -95,18 +97,25 @@ export class FracturePlane {
     this.disposeGeometryAndMaterials();
     this.domTexture = domTexture;
 
-    const planeZ = 3.2;
-    const dist = Math.abs(camera.position.z - planeZ);
+    camera.updateMatrixWorld(true);
+    const dist = 3.8;
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+    this.group.position.copy(camera.position).addScaledVector(forward, dist);
+    this.group.quaternion.copy(camera.quaternion);
+    this.group.updateMatrixWorld(true);
+
     const vFov = THREE.MathUtils.degToRad(camera.fov);
     const viewH = 2 * dist * Math.tan(vFov * 0.5);
     const viewW = viewH * camera.aspect;
     const halfW = viewW * 0.5;
     const halfH = viewH * 0.5;
+    this.viewW = viewW;
+    this.viewH = viewH;
 
-    // Seed Voronoi points densely along both sides of the vermilion fault + broader outer tiles
+    // Seed Voronoi points densely along both sides of the vermilion fault + upper-left typography + outer tiles
     const seeds: Vec2[] = [];
     const faultSeedCount = isMobile ? 6 : 12;
-    const outerSeedCount = isMobile ? 8 : 16;
+    const outerSeedCount = isMobile ? 7 : 14;
 
     const faultAt = (t: number): Vec2 => {
       const idx = Math.min(faultPoints.length - 1, Math.floor(t * (faultPoints.length - 1)));
@@ -128,10 +137,16 @@ export class FracturePlane {
       });
     }
 
+    // Intentional seeds in the upper-left 1996 typography zone so "dahdor" & tagline visibly fracture across slabs
+    seeds.push(
+      { x: (0.09 - 0.5) * viewW, y: (0.5 - 0.08) * viewH },
+      { x: (0.24 - 0.5) * viewW, y: (0.5 - 0.13) * viewH },
+    );
+
     // Golden-angle quasi-random spread for outer viewport plaster slabs
     for (let i = 0; i < outerSeedCount; i++) {
-      const u = ((i + 0.5) / outerSeedCount) * 0.92 + 0.04;
-      const v = ((i * 0.6180339) % 1) * 0.88 + 0.06;
+      const u = ((i + 0.5) / outerSeedCount) * 0.90 + 0.05;
+      const v = ((i * 0.6180339) % 1) * 0.84 + 0.10;
       const x = (u - 0.5) * viewW;
       const y = (0.5 - v) * viewH;
       seeds.push({ x, y });
@@ -193,7 +208,7 @@ export class FracturePlane {
         bevelSegments: 1,
       });
 
-      // Center Z so front face sits cleanly at local z = +depth*0.5 and assign exact 1:1 planar screen UVs
+      // Front face sits cleanly at local z = 0 with exact 1:1 viewport planar UVs
       geo.translate(0, 0, -depth);
       const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
       const uvAttr = geo.getAttribute('uv') as THREE.BufferAttribute;
@@ -209,7 +224,7 @@ export class FracturePlane {
         this.frontMat!,
         isFaultAdjacent ? this.faultSideMat! : this.sideMat!,
       ]);
-      mesh.position.set(cx, cy, planeZ);
+      mesh.position.set(cx, cy, 0);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       this.group.add(mesh);
@@ -217,7 +232,7 @@ export class FracturePlane {
 
       this.shards.push({
         mesh,
-        basePos: new THREE.Vector3(cx, cy, planeZ),
+        basePos: new THREE.Vector3(cx, cy, 0),
         crackOffset: new THREE.Vector3(),
         crackTilt: new THREE.Vector3(),
         vel: new THREE.Vector3(),
@@ -244,10 +259,9 @@ export class FracturePlane {
     this.elapsed = 0;
     this.onCompleteCallback = onComplete;
 
-    // Approximate impact point in plane space
-    const ix = (impactNx - 0.5) * 4.2;
-    const iy = (0.5 - impactNy) * 2.6;
-
+    const ix = (impactNx - 0.5) * this.viewW;
+    const iy = (0.5 - impactNy) * this.viewH;
+    const maxSpan = Math.hypot(this.viewW, this.viewH) * 0.55;
     const holdDuration = 0.11;
 
     for (let i = 0; i < this.shards.length; i++) {
@@ -259,34 +273,52 @@ export class FracturePlane {
       const dirX = dist > 0.05 ? dx / dist : Math.cos(i * 1.9);
       const dirY = dist > 0.05 ? dy / dist : Math.sin(i * 1.9);
 
-      const proximity = Math.max(0, 1 - dist / 4.2);
-      shard.delay = holdDuration + (1 - proximity) * 0.095;
+      const isUpperLeftText = p.y > this.viewH * 0.10 && p.x < this.viewW * 0.08;
+      const proximity = Math.max(0, 1 - dist / Math.max(1.5, maxSpan));
+      shard.delay = holdDuration + (isUpperLeftText ? 0.015 : (1 - proximity) * 0.085);
       shard.released = false;
       shard.active = true;
 
       // In-place structural crack separation during the 110ms hold so visitors see the 1996 page split into 3D tiles
-      const crackGap = 0.022 + proximity * 0.024;
+      const crackGap = 0.02 + proximity * 0.022;
       const zStagger = ((i % 5) - 2) * 0.014;
-      shard.crackOffset.set(dirX * crackGap, dirY * crackGap * 0.85, zStagger);
+      if (isUpperLeftText) {
+        shard.crackOffset.set(0.032, -0.028, zStagger);
+      } else {
+        shard.crackOffset.set(dirX * crackGap, dirY * crackGap * 0.72, zStagger);
+      }
       shard.crackTilt.set(
-        dirY * (0.025 + proximity * 0.02),
-        -dirX * (0.028 + proximity * 0.02),
-        ((i % 2 === 0 ? 1 : -1) * 0.015),
+        dirY * (0.024 + proximity * 0.018),
+        -dirX * (0.026 + proximity * 0.018),
+        ((i % 2 === 0 ? 1 : -1) * 0.014),
       );
 
-      // Gentler ~0.65x initial radial impulse so text-bearing slabs tumble legibly across the emerging monolith
-      const burst = (2.45 + proximity * 3.1) * 0.64;
-      shard.vel.set(
-        dirX * burst + (Math.random() - 0.5) * 0.6,
-        dirY * burst * 0.58 + 0.65 + proximity * 0.55,
-        (0.45 + proximity * 0.95) * (i % 3 === 0 ? 1 : -0.62),
-      );
-
-      shard.rotVel.set(
-        (Math.random() - 0.5) * 4.2 + dirY * 1.85,
-        (Math.random() - 0.5) * 3.9 - dirX * 1.85,
-        (Math.random() - 0.5) * 3.1,
-      );
+      if (isUpperLeftText) {
+        // Gentle downward & inward tumble so "dahdor", links, <hr>, and tagline visibly fracture in frame
+        shard.vel.set(
+          0.95 + (i % 3) * 0.28,
+          -0.62 - (i % 2) * 0.28,
+          -0.32 + (i % 2 === 0 ? 0.45 : -0.15),
+        );
+        shard.rotVel.set(
+          1.15 + Math.random() * 0.9,
+          -0.95 - Math.random() * 0.85,
+          (Math.random() - 0.5) * 1.2,
+        );
+      } else {
+        const burst = (2.35 + proximity * 2.9) * 0.62;
+        const upwardDamp = p.y > this.viewH * 0.15 ? 0.12 : 0.52;
+        shard.vel.set(
+          dirX * burst + (Math.random() - 0.5) * 0.55,
+          dirY * burst * upwardDamp + (p.y > this.viewH * 0.15 ? -0.15 : 0.45 + proximity * 0.4),
+          (0.42 + proximity * 0.88) * (i % 3 === 0 ? 1 : -0.62),
+        );
+        shard.rotVel.set(
+          (Math.random() - 0.5) * 4.0 + dirY * 1.75,
+          (Math.random() - 0.5) * 3.7 - dirX * 1.75,
+          (Math.random() - 0.5) * 2.9,
+        );
+      }
     }
   }
 
