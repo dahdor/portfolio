@@ -378,11 +378,13 @@ export class Experience {
       this.camera.updateProjectionMatrix();
     }
 
+    this.camera.updateMatrixWorld();
+
     this.ribbon.update(
       dt,
       this.elapsed,
       speed,
-      this.camera.position,
+      this.camera,
       this.nozzleWorld,
       this.leftTipWorld,
       this.rightTipWorld,

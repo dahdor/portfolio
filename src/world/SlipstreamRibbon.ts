@@ -56,11 +56,14 @@ export class SlipstreamRibbon {
   private readonly smoothTanX = new Float32Array(MAIN_SEGMENTS);
   private readonly smoothTanY = new Float32Array(MAIN_SEGMENTS);
   private readonly smoothTanZ = new Float32Array(MAIN_SEGMENTS);
+  private readonly perpX = new Float32Array(MAIN_SEGMENTS);
+  private readonly perpY = new Float32Array(MAIN_SEGMENTS);
+  private readonly smoothPerpX = new Float32Array(MAIN_SEGMENTS);
+  private readonly smoothPerpY = new Float32Array(MAIN_SEGMENTS);
 
   private initialized = false;
 
   constructor() {
-    // Single continuous horizontal-frame primary ribbon + 2 wingtip condensation wisps in 1 draw call
     const totalVerts = (MAIN_SEGMENTS + VORTEX_SEGMENTS * 2) * 2;
     this.positions = new Float32Array(totalVerts * 3);
     const uvs = new Float32Array(totalVerts * 2);
@@ -219,6 +222,18 @@ export class SlipstreamRibbon {
 
   private writeTrackVertices(
     track: RibbonTrack,
+    camX: number,
+    camY: number,
+    camZ: number,
+    camRightX: number,
+    camRightY: number,
+    camRightZ: number,
+    camUpX: number,
+    camUpY: number,
+    camUpZ: number,
+    camFwdX: number,
+    camFwdY: number,
+    camFwdZ: number,
     rollCos: number,
     rollSin: number,
     blendNozzleRoll: boolean,
@@ -235,6 +250,10 @@ export class SlipstreamRibbon {
     const stxArr = this.smoothTanX;
     const styArr = this.smoothTanY;
     const stzArr = this.smoothTanZ;
+    const pxArr = this.perpX;
+    const pyArr = this.perpY;
+    const spxArr = this.smoothPerpX;
+    const spyArr = this.smoothPerpY;
 
     for (let i = 0; i < n; i++) {
       const i0 = i === 0 ? 0 : i - 1;
@@ -273,6 +292,56 @@ export class SlipstreamRibbon {
       }
     }
 
+    // Project smoothed tangent into isotropic camera-plane perspective coords with dy2 < 0
+    // so perp2.x = -dy2 > 0 strictly everywhere (zero sign flips, zero edge-on collapse)
+    for (let i = 0; i < n; i++) {
+      const rx = track.x[i] - camX;
+      const ry = track.y[i] - camY;
+      const rz = track.z[i] - camZ;
+
+      const vx = rx * camRightX + ry * camRightY + rz * camRightZ;
+      const vy = rx * camUpX + ry * camUpY + rz * camUpZ;
+      const vz = rx * camFwdX + ry * camFwdY + rz * camFwdZ;
+      const depth = Math.max(vz, 1.2);
+
+      const tx = txArr[i];
+      const ty = tyArr[i];
+      const tz = tzArr[i];
+
+      const tcx = tx * camRightX + ty * camRightY + tz * camRightZ;
+      const tcy = tx * camUpX + ty * camUpY + tz * camUpZ;
+      const tcz = tx * camFwdX + ty * camFwdY + tz * camFwdZ;
+
+      const dx2 = tcx * depth - vx * tcz;
+      const dy2 = Math.min(tcy * depth - vy * tcz, -0.08 * depth);
+
+      const pX = -dy2;
+      const pY = dx2;
+      const pInv = 1 / Math.max(Math.hypot(pX, pY), 1e-5);
+      pxArr[i] = pX * pInv;
+      pyArr[i] = pY * pInv;
+    }
+
+    for (let pass = 0; pass < 2; pass++) {
+      const srcX = pass === 0 ? pxArr : spxArr;
+      const srcY = pass === 0 ? pyArr : spyArr;
+      const dstX = pass === 0 ? spxArr : pxArr;
+      const dstY = pass === 0 ? spyArr : pyArr;
+
+      for (let i = 0; i < n; i++) {
+        if (i === 0 || i === n - 1) {
+          dstX[i] = srcX[i];
+          dstY[i] = srcY[i];
+        } else {
+          const sx = srcX[i - 1] * 0.25 + srcX[i] * 0.5 + srcX[i + 1] * 0.25;
+          const sy = srcY[i - 1] * 0.25 + srcY[i] * 0.5 + srcY[i + 1] * 0.25;
+          const inv = 1 / Math.max(Math.hypot(sx, sy), 1e-5);
+          dstX[i] = sx * inv;
+          dstY[i] = sy * inv;
+        }
+      }
+    }
+
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const swell = THREE.MathUtils.smoothstep(t, 0.0, 0.08);
@@ -284,17 +353,15 @@ export class SlipstreamRibbon {
       const y = track.y[i];
       const z = track.z[i];
 
-      const tz = tzArr[i];
-      // Bound lateral tangent tilt so |sz * hw| stays below SAMPLE_SPACING and adjacent quads never fold
-      const effTx = THREE.MathUtils.clamp(txArr[i], -tz * 0.52, tz * 0.52);
+      const px = pxArr[i];
+      const py = pyArr[i];
 
-      const hLen = Math.max(Math.hypot(effTx, tz), 1e-4);
-      let sx = tz / hLen;
-      let sy = 0;
-      let sz = -effTx / hLen;
+      let sx = camRightX * px + camUpX * py;
+      let sy = camRightY * px + camUpY * py;
+      let sz = camRightZ * px + camUpZ * py;
 
       if (blendNozzleRoll && i < 6) {
-        const nozzleRollW = (1 - i / 6) * 0.14;
+        const nozzleRollW = (1 - i / 6) * 0.22;
         sx = sx + (rollCos - sx) * nozzleRollW;
         sy = sy + (rollSin - sy) * nozzleRollW;
         sz = sz * (1 - nozzleRollW);
@@ -325,7 +392,7 @@ export class SlipstreamRibbon {
     dt: number,
     time: number,
     worldSpeed: number,
-    camPos: THREE.Vector3,
+    camera: THREE.Camera,
     nozzleWorld: THREE.Vector3,
     leftTipWorld: THREE.Vector3,
     rightTipWorld: THREE.Vector3,
@@ -335,6 +402,20 @@ export class SlipstreamRibbon {
   ): void {
     const rollCos = Math.cos(roll);
     const rollSin = Math.sin(roll);
+
+    const e = camera.matrixWorld.elements;
+    const camRightX = e[0];
+    const camRightY = e[1];
+    const camRightZ = e[2];
+    const camUpX = e[4];
+    const camUpY = e[5];
+    const camUpZ = e[6];
+    const camFwdX = -e[8];
+    const camFwdY = -e[9];
+    const camFwdZ = -e[10];
+    const camX = camera.position.x;
+    const camY = camera.position.y;
+    const camZ = camera.position.z;
 
     if (!this.initialized) {
       this.seedTrack(this.mainTrack, nozzleWorld.x, nozzleWorld.y, nozzleWorld.z);
@@ -353,6 +434,18 @@ export class SlipstreamRibbon {
     const mainTailW = mainPeakW * THREE.MathUtils.lerp(0.24, 0.42, boost);
     this.writeTrackVertices(
       this.mainTrack,
+      camX,
+      camY,
+      camZ,
+      camRightX,
+      camRightY,
+      camRightZ,
+      camUpX,
+      camUpY,
+      camUpZ,
+      camFwdX,
+      camFwdY,
+      camFwdZ,
       rollCos,
       rollSin,
       true,
@@ -364,6 +457,18 @@ export class SlipstreamRibbon {
     const vortexW = THREE.MathUtils.lerp(0.02, 0.036, boost);
     this.writeTrackVertices(
       this.leftVortex,
+      camX,
+      camY,
+      camZ,
+      camRightX,
+      camRightY,
+      camRightZ,
+      camUpX,
+      camUpY,
+      camUpZ,
+      camFwdX,
+      camFwdY,
+      camFwdZ,
       rollCos,
       rollSin,
       false,
@@ -373,6 +478,18 @@ export class SlipstreamRibbon {
     );
     this.writeTrackVertices(
       this.rightVortex,
+      camX,
+      camY,
+      camZ,
+      camRightX,
+      camRightY,
+      camRightZ,
+      camUpX,
+      camUpY,
+      camUpZ,
+      camFwdX,
+      camFwdY,
+      camFwdZ,
       rollCos,
       rollSin,
       false,
@@ -391,7 +508,7 @@ export class SlipstreamRibbon {
     u.uBoost.value = boost;
     u.uGrazePulse.value = grazePulse;
     u.uVortexIntensity.value = vortexIntensity;
-    u.uCamZ.value = camPos.z;
+    u.uCamZ.value = camZ;
   }
 
   public dispose(): void {

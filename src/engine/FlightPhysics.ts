@@ -26,6 +26,8 @@ export class FlightPhysics {
   public mode: ControlMode = 'auto';
 
   private readonly handoffOrigin = new THREE.Vector2(0, 2.85);
+  private readonly evasionSides = new Map<MonolithState, number>();
+  private readonly activeIndices: number[] = [];
   private handoffT = 1;
   private deflectionDip = 0;
   private prevBoost = 0;
@@ -34,19 +36,19 @@ export class FlightPhysics {
   public minX = -7.2;
   public maxX = 7.2;
   private minY = 1.05;
-  private maxY = 6.2;
+  private maxY = 5.1;
 
   public setAspect(aspect: number): void {
     if (aspect < 1.0) {
       this.minX = -4.2;
       this.maxX = 4.2;
       this.minY = 1.35;
-      this.maxY = 6.6;
+      this.maxY = 4.6;
     } else {
       this.minX = -7.2;
       this.maxX = 7.2;
       this.minY = 1.05;
-      this.maxY = 6.2;
+      this.maxY = 5.1;
     }
   }
 
@@ -124,6 +126,12 @@ export class FlightPhysics {
 
     this.grazePulse = Math.max(0, this.grazePulse - dt * (this.reducedMotion ? 0.85 : 2.0));
     this.deflectionDip = Math.max(0, this.deflectionDip - dt / 0.38);
+
+    for (const m of this.evasionSides.keys()) {
+      if (m.z > 2.6 || m.z < -72) {
+        this.evasionSides.delete(m);
+      }
+    }
 
     let desiredX: number;
     let desiredY: number;
@@ -223,20 +231,60 @@ export class FlightPhysics {
     this.displayKmh += (targetKmh - this.displayKmh) * (1 - Math.exp(-10 * dt));
   }
 
-  private chooseBoundarySide(m: MonolithState, cushionX: number): number {
-    const rightSafe = m.x + cushionX;
-    const leftSafe = m.x - cushionX;
-    if (rightSafe > this.maxX - 0.08 && leftSafe >= this.minX + 0.08) {
+  private collectSortedMonoliths(
+    monoliths: readonly MonolithState[],
+    minNextZ: number,
+    maxZ: number,
+    stepDz: number
+  ): number {
+    const out = this.activeIndices;
+    out.length = 0;
+
+    for (let i = 0; i < monoliths.length; i++) {
+      const m = monoliths[i];
+      if (m.z + stepDz < minNextZ || m.z > maxZ) continue;
+      out.push(i);
+    }
+
+    for (let i = 1; i < out.length; i++) {
+      const idx = out[i];
+      const z = monoliths[idx].z;
+      let j = i - 1;
+      while (j >= 0 && monoliths[out[j]].z > z) {
+        out[j + 1] = out[j];
+        j -= 1;
+      }
+      out[j + 1] = idx;
+    }
+
+    return out.length;
+  }
+
+  private chooseBoundarySide(m: MonolithState, clearanceX: number, nextZ: number): number {
+    const rightFits = m.x + clearanceX <= this.maxX - 0.05;
+    const leftFits = m.x - clearanceX >= this.minX + 0.05;
+
+    if (!rightFits && leftFits) {
+      this.evasionSides.set(m, -1);
       return -1;
     }
-    if (leftSafe < this.minX + 0.08 && rightSafe <= this.maxX - 0.08) {
+    if (!leftFits && rightFits) {
+      this.evasionSides.set(m, 1);
       return 1;
     }
-    const sideMetric = this.pos.x - m.x + this.vel.x * 0.08;
-    if (Math.abs(sideMetric) > 0.18) {
-      return Math.sign(sideMetric);
+
+    const locked = this.evasionSides.get(m);
+    if (locked !== undefined) {
+      return locked;
     }
-    return m.x >= 0 ? -1 : 1;
+
+    const dx = this.pos.x - m.x;
+    const side = Math.abs(dx) > 0.16 ? Math.sign(dx) : m.x >= 0 ? -1 : 1;
+
+    if (nextZ > -28.0 - this.boostFactor * 14.0) {
+      this.evasionSides.set(m, side);
+    }
+    return side;
   }
 
   private applyBoundaryLayerTarget(
@@ -244,57 +292,53 @@ export class FlightPhysics {
     monoliths: readonly MonolithState[]
   ): number {
     const stepDz = this.worldSpeed * 0.92 * dt;
-    const approachZ = -22.0 - this.boostFactor * 10.0;
-    const rollWingSpan = Math.max(
-      1.48,
-      1.48 * Math.abs(Math.cos(this.roll)) + 0.30 * Math.abs(Math.sin(this.roll))
-    );
+    const approachZ = -38.0 - this.boostFactor * 22.0;
+    const hardClampZ = -28.0 - this.boostFactor * 16.0;
+    const count = this.collectSortedMonoliths(monoliths, approachZ, 2.4, stepDz);
     let boundaryAccelX = 0;
 
-    for (let i = 0; i < monoliths.length; i++) {
-      const m = monoliths[i];
+    for (let k = 0; k < count; k++) {
+      const m = monoliths[this.activeIndices[k]];
       const nextZ = m.z + stepDz;
-      if (nextZ < approachZ || m.z > 2.4) continue;
-      if (this.pos.y > m.h + 0.72) continue;
+      if (this.pos.y > m.h + 0.85 && this.target.y > m.h + 0.85) continue;
 
       const hw = m.w * 0.5;
-      const solidX = hw + rollWingSpan;
-      const cushionX = solidX + 0.55 + this.boostFactor * 0.18;
+      const cushionX = hw + 2.05 + this.boostFactor * 0.28;
+      const pushDir = this.chooseBoundarySide(m, cushionX, nextZ);
 
-      const dx = this.pos.x - m.x;
-      const absDx = Math.abs(dx);
-      const predAbsDx = Math.abs(dx + this.vel.x * 0.12);
-      const targetAbsDx = Math.abs(this.target.x - m.x);
-
-      if (absDx >= cushionX && predAbsDx >= cushionX && targetAbsDx >= cushionX) continue;
-
-      const pushDir = this.chooseBoundarySide(m, cushionX);
-      const zApproach =
-        THREE.MathUtils.smoothstep(nextZ, approachZ, -4.5) *
-        (1.0 - THREE.MathUtils.smoothstep(1.6, 2.4, m.z));
-
-      if (targetAbsDx < cushionX) {
+      const targetSigned = pushDir * (this.target.x - m.x);
+      if (targetSigned < cushionX) {
         const safeTargetX = THREE.MathUtils.clamp(
           m.x + pushDir * cushionX,
           this.minX,
           this.maxX
         );
-        this.target.x = THREE.MathUtils.lerp(this.target.x, safeTargetX, zApproach * 0.88);
+        if (nextZ >= hardClampZ) {
+          this.target.x = safeTargetX;
+        } else {
+          const entryT = THREE.MathUtils.smoothstep(nextZ, approachZ, hardClampZ);
+          this.target.x = THREE.MathUtils.lerp(this.target.x, safeTargetX, entryT);
+        }
       }
 
-      const nearPen = Math.max(
-        Math.max(0, 1 - absDx / cushionX),
-        Math.max(0, 1 - predAbsDx / cushionX) * 0.85
-      );
-      if (nearPen > 0) {
+      const posSigned = pushDir * (this.pos.x - m.x);
+      const predSigned = pushDir * (this.pos.x + this.vel.x * 0.14 - m.x);
+      if (posSigned < cushionX || predSigned < cushionX) {
+        const nearPen = Math.min(
+          1.35,
+          Math.max(
+            Math.max(0, 1 - posSigned / cushionX),
+            Math.max(0, 1 - predSigned / cushionX) * 0.85
+          )
+        );
         const zClose =
-          THREE.MathUtils.smoothstep(nextZ, approachZ * 0.75, -2.5) *
-          (1.0 - THREE.MathUtils.smoothstep(1.6, 2.4, m.z));
+          THREE.MathUtils.smoothstep(nextZ, approachZ * 0.82, -5.0) *
+          (1.0 - THREE.MathUtils.smoothstep(2.05, 2.4, m.z));
         if (this.vel.x * pushDir < 0) {
-          this.vel.x *= 1 - Math.min(0.65, zClose * nearPen * 10.0 * dt);
+          this.vel.x *= 1 - Math.min(0.75, zClose * nearPen * 12.0 * dt);
         }
         boundaryAccelX +=
-          pushDir * (20.0 + 34.0 * nearPen + this.boostFactor * 18.0) * zClose * nearPen;
+          pushDir * (24.0 + 38.0 * nearPen + this.boostFactor * 22.0) * zClose * nearPen;
       }
     }
 
@@ -306,27 +350,38 @@ export class FlightPhysics {
     monoliths: readonly MonolithState[]
   ): void {
     const stepDz = this.worldSpeed * 0.92 * dt;
-    const craftHalfD = 1.85;
-    const rollWingSpan = Math.max(
-      1.48,
-      1.48 * Math.abs(Math.cos(this.roll)) + 0.30 * Math.abs(Math.sin(this.roll))
-    );
+    const rampStartZ = -11.5 - this.boostFactor * 5.0;
+    const rampFullZ = -3.8 - this.boostFactor * 1.4;
+    const count = this.collectSortedMonoliths(monoliths, rampStartZ, 2.4, stepDz);
 
-    for (let i = 0; i < monoliths.length; i++) {
-      const m = monoliths[i];
+    for (let k = 0; k < count; k++) {
+      const m = monoliths[this.activeIndices[k]];
+      if (this.pos.y > m.h + 0.55) continue;
+
       const nextZ = m.z + stepDz;
-      const hd = m.d * 0.5;
-      if (nextZ + hd < -craftHalfD - 0.35 || m.z - hd > 1.45) continue;
-      if (this.pos.y > m.h + 0.42) continue;
+      const hw = m.w * 0.5;
+      const fullSafeX = hw + 1.68 + this.boostFactor * 0.16;
+      const rampT = THREE.MathUtils.smoothstep(nextZ, rampStartZ, rampFullZ);
+      const exitT = 1.0 - THREE.MathUtils.smoothstep(2.15, 2.4, m.z);
+      const requiredSafeX = fullSafeX * rampT * exitT;
+      if (requiredSafeX <= 0.001) continue;
 
-      const solidX = m.w * 0.5 + rollWingSpan + 0.12;
-      const dx = this.pos.x - m.x;
-      if (Math.abs(dx) < solidX) {
-        const pushDir = this.chooseBoundarySide(m, solidX);
-        const safeX = THREE.MathUtils.clamp(m.x + pushDir * solidX, this.minX, this.maxX);
-        this.pos.x = safeX;
+      const pushDir = this.chooseBoundarySide(m, fullSafeX, nextZ);
+      const signedDist = pushDir * (this.pos.x - m.x);
+      if (signedDist < requiredSafeX) {
+        const boundaryX = THREE.MathUtils.clamp(
+          m.x + pushDir * requiredSafeX,
+          this.minX,
+          this.maxX
+        );
+        if (rampT >= 0.85 && exitT >= 0.99) {
+          this.pos.x = boundaryX;
+        } else {
+          const blend = Math.min(1, rampT * 1.25 + dt * 15.0);
+          this.pos.x = THREE.MathUtils.lerp(this.pos.x, boundaryX, blend);
+        }
         if (this.vel.x * pushDir < 0) {
-          this.vel.x = pushDir * Math.max(2.2, Math.abs(this.vel.x) * 0.35);
+          this.vel.x *= Math.max(0, 1 - rampT * 0.88);
         }
       }
     }
@@ -339,9 +394,8 @@ export class FlightPhysics {
     const tempo = this.reducedMotion ? 0.28 : 1.0;
     const lateralAmp = Math.min(2.8, this.maxX * 0.56);
     let tx = Math.sin(time * 0.48 * tempo) * lateralAmp;
-    let ty = 2.85 + Math.cos(time * 0.34 * tempo) * 0.95;
+    let ty = 2.85 + Math.cos(time * 0.34 * tempo) * 0.82;
 
-    // Precision motorsport lookahead: scales with Boost speed so wingtips stay cleanly inside the graze corridor
     let repelX = 0;
     let repelY = 0;
     const lookaheadZ = -68 - this.boostFactor * 36;
@@ -354,29 +408,49 @@ export class FlightPhysics {
       const hw = m.w * 0.5;
       const dx = this.pos.x - m.x;
       const absDx = Math.abs(dx);
-      const safeDist = hw + 1.90 + this.boostFactor * 0.22;
-      const influence = safeDist + 1.35;
+      const safeDist = hw + 2.05 + this.boostFactor * 0.28;
+      const influence = safeDist + 1.45;
 
       if (absDx < influence && this.pos.y < m.h + 1.0) {
-        const zWeight = THREE.MathUtils.smoothstep(m.z, lookaheadZ, -10);
+        const zWeight = THREE.MathUtils.smoothstep(m.z, lookaheadZ, -12);
         const proximity = Math.max(0, 1 - absDx / influence);
-        const pushDir =
-          Math.abs(dx) < 0.24
-            ? m.x >= 0
-              ? -1
-              : 1
-            : Math.sign(dx);
+        const pushDir = this.chooseBoundarySide(m, safeDist, m.z);
 
         repelX += pushDir * proximity * proximity * zWeight * repelGain;
 
-        if (m.h < 4.8 && absDx < hw + 1.55) {
-          repelY += proximity * zWeight * 2.2;
+        if (m.h < 4.5 && absDx < hw + 1.55) {
+          repelY += proximity * zWeight * 1.6;
         }
       }
     }
 
-    tx = THREE.MathUtils.clamp(tx + repelX, this.minX * 0.85, this.maxX * 0.85);
-    ty = THREE.MathUtils.clamp(ty + repelY, this.minY + 0.35, this.maxY - 0.5);
+    tx = THREE.MathUtils.clamp(tx + repelX, this.minX * 0.94, this.maxX * 0.94);
+    ty = THREE.MathUtils.clamp(ty + repelY, this.minY + 0.35, this.maxY - 0.35);
+
+    const approachZ = -38.0 - this.boostFactor * 22.0;
+    const hardClampZ = -28.0 - this.boostFactor * 16.0;
+    const count = this.collectSortedMonoliths(monoliths, approachZ, 2.4, 0);
+    for (let k = 0; k < count; k++) {
+      const m = monoliths[this.activeIndices[k]];
+      if (ty > m.h + 0.85 && this.pos.y > m.h + 0.85) continue;
+
+      const cushionX = m.w * 0.5 + 2.05 + this.boostFactor * 0.28;
+      const pushDir = this.chooseBoundarySide(m, cushionX, m.z);
+      if (pushDir * (tx - m.x) < cushionX) {
+        const safeX = THREE.MathUtils.clamp(
+          m.x + pushDir * cushionX,
+          this.minX * 0.96,
+          this.maxX * 0.96
+        );
+        if (m.z >= hardClampZ) {
+          tx = safeX;
+        } else {
+          const entryT = THREE.MathUtils.smoothstep(m.z, approachZ, hardClampZ);
+          tx = THREE.MathUtils.lerp(tx, safeX, entryT);
+        }
+      }
+    }
+
     return { x: tx, y: ty };
   }
 }

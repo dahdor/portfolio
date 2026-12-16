@@ -480,7 +480,7 @@ export class MonolithField {
             out.clampX = m.x + pushDir * (solidX + 0.14);
           }
         } else {
-          const grazeX = hw + 2.85;
+          const grazeX = hw + 2.95;
           const grazeZ = hd + craftHalfD + 0.5;
           const grazeY = m.h + 1.25;
 

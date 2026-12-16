@@ -18,6 +18,7 @@ export class InputManager {
 
   private readonly canvas: HTMLCanvasElement;
   private readonly boostPill: HTMLButtonElement | null;
+  private readonly hudCornerZones: HTMLElement[];
   private readonly callbacks: InputCallbacks;
 
   private pointerStartX: number | null = null;
@@ -48,6 +49,9 @@ export class InputManager {
   ) {
     this.canvas = canvas;
     this.boostPill = boostPill;
+    this.hudCornerZones = Array.from(
+      document.querySelectorAll<HTMLElement>('.hud-bl, .hud-tr, .hud-br')
+    );
     this.callbacks = callbacks;
 
     this.bindEvents();
@@ -67,6 +71,26 @@ export class InputManager {
   private isInteractiveHudTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return target.closest('a, button') !== null;
+  }
+
+  private isPointerInHudZone(e: PointerEvent): boolean {
+    if (this.isInteractiveHudTarget(e.target)) return true;
+    const h = window.innerHeight;
+    if (e.clientY > 130 && e.clientY < h - 120) return false;
+    const pad = 12;
+    for (let i = 0; i < this.hudCornerZones.length; i++) {
+      const rect = this.hudCornerZones[i].getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      if (
+        e.clientX >= rect.left - pad &&
+        e.clientX <= rect.right + pad &&
+        e.clientY >= rect.top - pad &&
+        e.clientY <= rect.bottom + pad
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private markActivity(): void {
@@ -116,6 +140,7 @@ export class InputManager {
       'pointermove',
       (e: PointerEvent) => {
         if (e.pointerType === 'touch') return;
+        if (this.isPointerInHudZone(e)) return;
         const w = Math.max(1, window.innerWidth);
         const h = Math.max(1, window.innerHeight);
 
