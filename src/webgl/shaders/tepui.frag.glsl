@@ -84,6 +84,10 @@ float triplanarStrata(vec3 wp, vec3 n) {
   return mix(base, bedded, 0.36);
 }
 
+float safeChannel(float v) {
+  return (v >= 0.0 && v < 65000.0) ? min(v, 16.0) : 0.0;
+}
+
 void main() {
   vec3 toCam = uCameraPos - vWorldPos;
   float dist = max(length(toCam), 1e-4);
@@ -219,7 +223,7 @@ void main() {
     float vHaloArg = dy / haloW;
     float vCore = exp(-(vCoreArg * vCoreArg)) * wallMask * vertHandOff;
     float vHalo = exp(-(vHaloArg * vHaloArg)) * 0.24 * wallMask * vertHandOff;
-    float vWake = smoothstep(-2.0, 0.0, dy) * step(dy, 0.04) * exp(dy * 1.15) * wallMask * vertHandOff;
+    float vWake = smoothstep(-2.0, 0.0, dy) * step(dy, 0.04) * exp(clamp(dy, -20.0, 0.04) * 1.15) * wallMask * vertHandOff;
 
     float pointerDist = length(vWorldPos.xz - uPointerWorld.xz);
     float activeRockPtr = uPointerActive * uPointerHitRock;
@@ -240,7 +244,7 @@ void main() {
     float sHaloArg = dz / sHaloW;
     float sCore = exp(-(sCoreArg * sCoreArg)) * isSummitFlat * summitEnv * uLaserIntensity;
     float sHalo = exp(-(sHaloArg * sHaloArg)) * 0.22 * isSummitFlat * summitEnv * uLaserIntensity;
-    float sWake = smoothstep(-1.6, 0.0, dz) * step(dz, 0.05) * exp(dz * 1.85) * isSummitFlat * summitEnv * uLaserIntensity;
+    float sWake = smoothstep(-1.6, 0.0, dz) * step(dz, 0.05) * exp(clamp(dz, -20.0, 0.05) * 1.85) * isSummitFlat * summitEnv * uLaserIntensity;
 
     // Hairline contour glint strictly within 2 units of active rock raycast hit (zero broad crevice glow)
     float summitPtrFissure = majorLine * exp(-pointerDist / 1.8) * activeRockPtr * isSummitFlat * (1.0 - uLaserIntensity) * 0.12;
@@ -300,5 +304,6 @@ void main() {
   }
 
   color = mix(color, fogColor, totalFog);
+  color = vec3(safeChannel(color.r), safeChannel(color.g), safeChannel(color.b));
   gl_FragColor = vec4(color, 1.0);
 }

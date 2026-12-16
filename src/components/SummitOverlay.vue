@@ -359,7 +359,8 @@ defineExpose({ applyScrollVisuals });
   font-weight: 400;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--ink-whisper);
+  color: rgba(238, 242, 247, 0.56);
+  text-shadow: 0 1px 12px rgba(10, 14, 20, 0.85);
   user-select: none;
 }
 

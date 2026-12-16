@@ -28,7 +28,7 @@ void main() {
   // Vertical cliff slice (strictly gated to cliff walls & cornice, handing off cleanly at summit)
   float vertHandOff = 1.0 - smoothstep(10.08, 10.28, uLaserY);
   float dy = aElevation - uLaserY;
-  float vWake = smoothstep(-1.85, 0.0, dy) * step(dy, 0.10) * exp(dy * 0.95);
+  float vWake = smoothstep(-1.85, 0.0, dy) * step(dy, 0.10) * exp(clamp(dy, -20.0, 0.10) * 0.95);
   float vEdgeArg = dy / 0.085;
   float vEdge = exp(-(vEdgeArg * vEdgeArg));
   float vEnergyRaw = max(vWake * 0.82, vEdge * 1.15) * wallPt * vertHandOff;
@@ -40,7 +40,7 @@ void main() {
   float dz = worldPos.z - waveZ;
   float sEdgeArg = dz / 0.24;
   float sEdge = exp(-(sEdgeArg * sEdgeArg));
-  float sWake = smoothstep(-1.6, 0.0, dz) * step(dz, 0.08) * exp(dz * 1.85);
+  float sWake = smoothstep(-1.6, 0.0, dz) * step(dz, 0.08) * exp(clamp(dz, -20.0, 0.08) * 1.85);
   float sEnergyRaw = max(sWake * 0.68, sEdge * 1.15) * isSummitPt * summitEnv * uLaserIntensity;
 
   float activeRockPtr = uPointerActive * uPointerHitRock;
