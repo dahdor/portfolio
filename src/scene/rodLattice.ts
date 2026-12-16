@@ -13,7 +13,7 @@ export const Y_CEIL = 7.4;
 export const D_CM = Y_CEIL - Y_CENTER;
 
 export const ROD_RADIUS = 0.0125;
-export const FILAMENT_RADIUS = 0.0026;
+export const FILAMENT_RADIUS = 0.00145;
 export const ROD_COUNT_EXPECTED = 524;
 
 export interface RodLattice {
@@ -62,7 +62,7 @@ export function buildRodLattice(): RodLattice {
       const filLength = Y_CEIL - yTop;
 
       const isPorcelain = (((ix + iz) % 3) + 3) % 3 === 0 ? 1 : 0;
-      const isChroma = rXZ > 0.75 && rXZ < 2.38 && (ix & 1) === 0 ? 2 : 0;
+      const isChroma = rXZ > 0.65 && rXZ < 2.55 && (ix & 1) === 0 ? 2 : 0;
       const styleId = isPorcelain + isChroma;
 
       const idx = entries.length;
@@ -172,8 +172,8 @@ export function createTurnedRodGeometry(radialSegments = 14): THREE.BufferGeomet
       const i1 = i0 + 1;
       const i2 = i0 + 2;
       const i3 = i0 + 3;
-      indices.push(i0, i2, i1);
-      indices.push(i2, i3, i1);
+      indices.push(i0, i1, i2);
+      indices.push(i2, i1, i3);
     }
   };
 

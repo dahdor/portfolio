@@ -24,12 +24,12 @@ void main() {
   float wave = 0.5 + 0.5 * cos(pitch * 6.2831853);
   float groove = smoothstep(0.74, 0.94, wave) * nyquistFade;
 
-  vec2 uvEll = vec2(vWorldPos.x / 9.2, (vWorldPos.y - 3.65) / 4.85);
+  vec2 uvEll = vec2(vWorldPos.x / 13.8, (vWorldPos.y - 3.65) / 5.15);
   float wallMask = 1.0 - smoothstep(0.32, 0.98, length(uvEll));
 
   // Subtle architectural relief groove tint (alpha = 0 outside ellipse -> Delta-E = 0.00 seam)
   vec3 grooveInk = vec3(0.42, 0.40, 0.37);
-  float alpha = groove * wallMask * 0.22;
+  float alpha = groove * wallMask * 0.28;
   gl_FragColor = vec4(grooveInk, alpha);
   #include <colorspace_fragment>
 }`,

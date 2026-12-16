@@ -95,7 +95,7 @@ describe('Esfera 524-rod lattice & geometry', () => {
     expect(maxTop).toBeLessThan(5.84);
   });
 
-  test('rod and filament geometries stay strictly within triangle budget', () => {
+  test('rod and filament geometries stay strictly within triangle budget and have outward CCW winding', () => {
     const rodGeo = createTurnedRodGeometry(14);
     const filGeo = createFilamentGeometry();
 
@@ -104,6 +104,47 @@ describe('Esfera 524-rod lattice & geometry', () => {
     expect(rodTris).toBe(112);
     expect(filTris).toBe(12);
     expect((rodTris + filTris) * lattice.count).toBeLessThan(70000);
+
+    const pos = rodGeo.getAttribute('position');
+    const norm = rodGeo.getAttribute('normal');
+    const idx = rodGeo.getIndex();
+    expect(idx).not.toBeNull();
+
+    const v0 = new THREE.Vector3();
+    const v1 = new THREE.Vector3();
+    const v2 = new THREE.Vector3();
+    const e1 = new THREE.Vector3();
+    const e2 = new THREE.Vector3();
+    const faceN = new THREE.Vector3();
+    const n0 = new THREE.Vector3();
+    const n1 = new THREE.Vector3();
+    const n2 = new THREE.Vector3();
+    const avgN = new THREE.Vector3();
+
+    for (let t = 0; t < rodTris; t++) {
+      const a = idx!.getX(t * 3);
+      const b = idx!.getX(t * 3 + 1);
+      const c = idx!.getX(t * 3 + 2);
+
+      v0.fromBufferAttribute(pos, a);
+      v1.fromBufferAttribute(pos, b);
+      v2.fromBufferAttribute(pos, c);
+
+      e1.subVectors(v1, v0);
+      e2.subVectors(v2, v0);
+      faceN.crossVectors(e1, e2);
+      expect(faceN.length()).toBeGreaterThan(0);
+
+      n0.fromBufferAttribute(norm, a);
+      n1.fromBufferAttribute(norm, b);
+      n2.fromBufferAttribute(norm, c);
+      avgN.copy(n0).add(n1).add(n2).normalize();
+
+      expect(faceN.dot(avgN)).toBeGreaterThan(0);
+      expect(faceN.dot(n0)).toBeGreaterThan(0);
+      expect(faceN.dot(n1)).toBeGreaterThan(0);
+      expect(faceN.dot(n2)).toBeGreaterThan(0);
+    }
 
     rodGeo.dispose();
     filGeo.dispose();
@@ -133,19 +174,8 @@ describe('Compound pendulum physics & pivot matrix exactness', () => {
       speedNorm: 0,
     };
 
-    // Engage PART for 2.5 seconds
-    for (let f = 0; f < 150; f++) {
-      field.step(1 / 60, {
-        partActive: true,
-        reducedMotion: false,
-        cameraX: 5.4,
-        cameraY: 3.65,
-        cameraZ: 10.1,
-        pointer: idlePointer,
-      });
-    }
-
-    // Verify zero NaNs, bounded angles, and clean bilateral parting along x = 0
+    // Verify camera-aligned bilateral PART corridor across Beat 0 oblique, Beat 1 grazing, and Beat 2
+    const beatCameras = [DESKTOP_BEATS[0].pos, DESKTOP_BEATS[1].pos, DESKTOP_BEATS[2].pos];
     const rodM = new THREE.Matrix4();
     const filM = new THREE.Matrix4();
     const rodCenter = new THREE.Vector3();
@@ -153,54 +183,70 @@ describe('Compound pendulum physics & pivot matrix exactness', () => {
     const filBot = new THREE.Vector3();
     const filTop = new THREE.Vector3();
 
-    let minRightXAtCenter = Infinity;
-    let maxLeftXAtCenter = -Infinity;
-
-    for (let i = 0; i < field.count; i++) {
-      const tx = field.thetaX[i];
-      const tz = field.thetaZ[i];
-      expect(Number.isFinite(tx)).toBe(true);
-      expect(Number.isFinite(tz)).toBe(true);
-      expect(Math.abs(tx)).toBeLessThan(0.68);
-      expect(Math.abs(tz)).toBeLessThan(0.68);
-
-      field.composeRodAndFilamentMatrices(i, rodM, filM);
-
-      // Check collinearity: filament bottom meets rod top; filament top stays at ceiling anchor
-      rodTop.set(0, 0.5, 0).applyMatrix4(rodM);
-      filBot.set(0, -0.5, 0).applyMatrix4(filM);
-      filTop.set(0, 0.5, 0).applyMatrix4(filM);
-      expect(rodTop.distanceTo(filBot)).toBeLessThan(1e-4);
-      expect(filTop.distanceTo(new THREE.Vector3(lattice.x[i], Y_CEIL, lattice.z[i]))).toBeLessThan(1e-4);
-
-      // Check right-handed sign: x > 0 parted toward +X, x < 0 parted toward -X
-      rodCenter.set(0, 0, 0).applyMatrix4(rodM);
-      if (lattice.x[i] > 0) {
-        expect(rodCenter.x).toBeGreaterThan(lattice.x[i]);
-      } else {
-        expect(rodCenter.x).toBeLessThan(lattice.x[i]);
+    for (const [camX, camY, camZ] of beatCameras) {
+      const beatField = new PendulumField(lattice);
+      for (let f = 0; f < 150; f++) {
+        beatField.step(1 / 60, {
+          partActive: true,
+          reducedMotion: true,
+          cameraX: camX,
+          cameraY: camY,
+          cameraZ: camZ,
+          pointer: idlePointer,
+        });
       }
 
-      // Measure corridor width through the center of the suspended sphere (Y_CENTER)
-      if (Math.abs(lattice.x[i]) < 0.15 && Math.abs(lattice.z[i]) < 0.15) {
-        if (lattice.x[i] > 0 && rodCenter.x < minRightXAtCenter) minRightXAtCenter = rodCenter.x;
-        if (lattice.x[i] < 0 && rodCenter.x > maxLeftXAtCenter) maxLeftXAtCenter = rodCenter.x;
+      const camDistXZ = Math.hypot(camX, camZ);
+      const rightX = camZ / camDistXZ;
+      const rightZ = -camX / camDistXZ;
+
+      let minRightLat = Infinity;
+      let maxLeftLat = -Infinity;
+
+      for (let i = 0; i < beatField.count; i++) {
+        const tx = beatField.thetaX[i];
+        const tz = beatField.thetaZ[i];
+        expect(Number.isFinite(tx)).toBe(true);
+        expect(Number.isFinite(tz)).toBe(true);
+        expect(Math.abs(tx)).toBeLessThan(0.45);
+        expect(Math.abs(tz)).toBeLessThan(0.45);
+
+        beatField.composeRodAndFilamentMatrices(i, rodM, filM);
+
+        // Check collinearity: filament bottom meets rod top; filament top stays at ceiling anchor
+        rodTop.set(0, 0.5, 0).applyMatrix4(rodM);
+        filBot.set(0, -0.5, 0).applyMatrix4(filM);
+        filTop.set(0, 0.5, 0).applyMatrix4(filM);
+        expect(rodTop.distanceTo(filBot)).toBeLessThan(1e-4);
+        expect(filTop.distanceTo(new THREE.Vector3(lattice.x[i], Y_CEIL, lattice.z[i]))).toBeLessThan(1e-4);
+
+        // Check lateral non-crossing separation relative to live camera sightline
+        rodCenter.set(0, 0, 0).applyMatrix4(rodM);
+        const restLat = lattice.x[i] * rightX + lattice.z[i] * rightZ;
+        const curLat = rodCenter.x * rightX + rodCenter.z * rightZ;
+        if (restLat >= 0) {
+          expect(curLat).toBeGreaterThan(restLat);
+          if (curLat < minRightLat) minRightLat = curLat;
+        } else {
+          expect(curLat).toBeLessThan(restLat);
+          if (curLat > maxLeftLat) maxLeftLat = curLat;
+        }
       }
+
+      const corridorWidth = minRightLat - maxLeftLat;
+      expect(corridorWidth).toBeGreaterThan(1.55);
+      expect(corridorWidth).toBeLessThan(2.25);
     }
 
-    const corridorWidth = minRightXAtCenter - maxLeftXAtCenter;
-    expect(corridorWidth).toBeGreaterThan(1.55);
-    expect(corridorWidth).toBeLessThan(2.1);
-
-    // Aggressive pointer sweep stress test
+    // Aggressive pointer sweep stress test: bounded within soft limit & localized ripple
     for (let f = 0; f < 120; f++) {
       const sweep = Math.sin(f * 0.25) * 2.4;
       field.step(1 / 60, {
         partActive: false,
         reducedMotion: false,
-        cameraX: -3.45,
-        cameraY: 2.42,
-        cameraZ: 2.98,
+        cameraX: DESKTOP_BEATS[1].pos[0],
+        cameraY: DESKTOP_BEATS[1].pos[1],
+        cameraZ: DESKTOP_BEATS[1].pos[2],
         pointer: {
           active: true,
           originX: sweep,
@@ -219,8 +265,8 @@ describe('Compound pendulum physics & pivot matrix exactness', () => {
     for (let i = 0; i < field.count; i++) {
       expect(Number.isFinite(field.thetaX[i])).toBe(true);
       expect(Number.isFinite(field.thetaZ[i])).toBe(true);
-      expect(Math.abs(field.thetaX[i])).toBeLessThan(0.68);
-      expect(Math.abs(field.thetaZ[i])).toBeLessThan(0.68);
+      expect(Math.abs(field.thetaX[i])).toBeLessThan(0.45);
+      expect(Math.abs(field.thetaZ[i])).toBeLessThan(0.45);
     }
   });
 

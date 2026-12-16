@@ -49,7 +49,7 @@ function PlacardContent({ partActive, copied, onCopyEmail }: PlacardContentProps
           GITHUB ↗
         </a>
         <a
-          className="placard-link"
+          className={`placard-link${copied ? ' is-copied' : ''}`}
           href={`mailto:${EMAIL}`}
           onClick={onCopyEmail}
           aria-label={copied ? 'Email copied to clipboard' : `Copy email address ${EMAIL}`}

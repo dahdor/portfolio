@@ -147,17 +147,41 @@ export function createEsferaScene(
   const rodMat = createRodMaterial();
   const rodsMesh = new THREE.InstancedMesh(rodGeo, rodMat, lattice.count);
   rodsMesh.castShadow = true;
-  rodsMesh.receiveShadow = true;
+  rodsMesh.receiveShadow = false;
   rodsMesh.frustumCulled = false;
   rodsMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(rodsMesh);
 
-  // Draw Call 2: 524 hairline suspension filaments
+  // Draw Call 2: 524 hairline suspension filaments dissolving upward into skylight
   const filGeo = createFilamentGeometry();
-  const filMat = new THREE.MeshStandardMaterial({
-    color: 0x8f8b82,
-    roughness: 0.65,
-    metalness: 0.25,
+  const filMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: {
+      uColor: { value: new THREE.Color('#7F7B72') },
+    },
+    vertexShader: `
+varying float vWorldY;
+void main() {
+  vec4 wp = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+    wp = instanceMatrix * wp;
+  #endif
+  wp = modelMatrix * wp;
+  vWorldY = wp.y;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}`,
+    fragmentShader: `
+uniform vec3 uColor;
+varying float vWorldY;
+void main() {
+  float fadeUp = 1.0 - smoothstep(5.35, 7.25, vWorldY);
+  float alpha = 0.44 * fadeUp;
+  if (alpha < 0.005) discard;
+  gl_FragColor = vec4(uColor, alpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`,
   });
   const filamentsMesh = new THREE.InstancedMesh(filGeo, filMat, lattice.count);
   filamentsMesh.castShadow = false;
@@ -174,20 +198,7 @@ export function createEsferaScene(
   tramaWall.renderOrder = -1;
   scene.add(tramaWall);
 
-  // Draw Call 4: Recessed ceiling mounting soffit
-  const soffitGeo = new THREE.CylinderGeometry(2.88, 2.88, 0.16, 48);
-  const soffitMat = new THREE.MeshStandardMaterial({
-    color: 0xe5e1d8,
-    roughness: 0.78,
-    metalness: 0.04,
-  });
-  const ceilingSoffit = new THREE.Mesh(soffitGeo, soffitMat);
-  ceilingSoffit.position.set(0, 7.48, 0);
-  ceilingSoffit.castShadow = false;
-  ceilingSoffit.receiveShadow = false;
-  scene.add(ceilingSoffit);
-
-  // Draw Call 5: Seamless gallery floor cast shadow plane
+  // Draw Call 4: Seamless gallery floor cast shadow plane
   const floorShadowGeo = new THREE.PlaneGeometry(34, 34);
   const floorShadowMat = new THREE.ShadowMaterial({
     color: 0x1a1c20,
@@ -200,7 +211,7 @@ export function createEsferaScene(
   floorShadow.receiveShadow = true;
   scene.add(floorShadow);
 
-  // Draw Call 6: Subtle Gaussian radial floor contact AO decal
+  // Draw Call 5: Subtle Gaussian radial floor contact AO decal
   const floorAOGeo = new THREE.PlaneGeometry(8.5, 8.5);
   const floorAOMat = createFloorContactAOMaterial();
   const floorContactAO = new THREE.Mesh(floorAOGeo, floorAOMat);
@@ -343,7 +354,7 @@ export function createEsferaScene(
       pointerInput.dirZ = raycaster.ray.direction.z;
       pointerInput.velX = smoothVelX;
       pointerInput.velZ = smoothVelZ;
-      pointerInput.speedNorm = Math.min(Math.hypot(smoothVelX, smoothVelZ) / 6, 1);
+      pointerInput.speedNorm = Math.min(Math.hypot(smoothVelX, smoothVelZ) / 4.5, 1);
     } else {
       pointerInput.active = false;
       pointerInput.velX = 0;
@@ -416,8 +427,6 @@ export function createEsferaScene(
       filMat.dispose();
       wallGeo.dispose();
       wallMat.dispose();
-      soffitGeo.dispose();
-      soffitMat.dispose();
       floorShadowGeo.dispose();
       floorShadowMat.dispose();
       floorAOGeo.dispose();

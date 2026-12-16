@@ -1,24 +1,24 @@
 import * as THREE from 'three';
-import { D_CM, Y_CEIL, type RodLattice } from '../scene/rodLattice';
+import { D_CM, Y_CEIL, Y_CENTER, type RodLattice } from '../scene/rodLattice';
 
 export const FIXED_DT = 1 / 120;
 export const MAX_FRAME_DT = 0.05;
 export const MAX_SUBSTEPS = 4;
 
 const G_EFF = 6.8;
-const DAMPING = 0.72;
-const NEIGHBOR_COUPLING = 0.58;
-const POINTER_SIGMA_SQ_2 = 2 * 0.58 * 0.58;
-const POINTER_BRUSH_GAIN = 1.45;
-const POINTER_PART_GAIN = 1.95;
+const DAMPING = 0.88;
+const NEIGHBOR_COUPLING = 0.36;
+const POINTER_SIGMA_SQ_2 = 2 * 0.42 * 0.42;
+const POINTER_BRUSH_GAIN = 0.58;
+const POINTER_PART_GAIN = 0.98;
 const PART_TAU = 0.26;
 const PART_CORRIDOR_SIGMA_SQ = 1.48 * 1.48;
 const PART_GAIN = 5.4;
-const PART_MAX_ANGLE = 0.35;
+const PART_MAX_ANGLE = 0.36;
 const CAM_KEEPOUT_RADIUS = 1.2;
 const CAM_KEEPOUT_GAIN = 4.8;
 const AIR_AMPLITUDE = 0.016;
-const ANGLE_SOFT_LIMIT = 0.68;
+const ANGLE_SOFT_LIMIT = 0.44;
 
 export interface PointerRayInput {
   active: boolean;
@@ -51,6 +51,14 @@ export interface ChimeImpulse {
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
+}
+
+function softLimitAngle(angle: number, limit: number): number {
+  const knee = limit * 0.78;
+  const absA = Math.abs(angle);
+  if (absA <= knee) return angle;
+  const span = limit - knee;
+  return Math.sign(angle) * (knee + span * Math.tanh((absA - knee) / span));
 }
 
 export class PendulumField {
@@ -134,10 +142,13 @@ export class PendulumField {
     const ptr = options.pointer;
     const ptrActive = ptr.active;
     const ptrScale = options.reducedMotion ? 0.35 : 1.0;
-    const ptrVelX = clamp(ptr.velX, -8, 8);
-    const ptrVelZ = clamp(ptr.velZ, -8, 8);
+    const ptrVelX = clamp(ptr.velX, -4.5, 4.5);
+    const ptrVelZ = clamp(ptr.velZ, -4.5, 4.5);
     const ptrPartScale = 0.35 + 0.65 * clamp(ptr.speedNorm, 0, 1);
     const rayDenomXZ = ptr.dirX * ptr.dirX + ptr.dirZ * ptr.dirZ;
+    const tSphereCenter = ptrActive
+      ? -ptr.originX * ptr.dirX + (Y_CENTER - ptr.originY) * ptr.dirY - ptr.originZ * ptr.dirZ
+      : 0;
 
     const airScale = options.reducedMotion ? 0 : AIR_AMPLITUDE;
     const tAir = this.elapsedTime * 0.42;
@@ -146,6 +157,16 @@ export class PendulumField {
     const camZ = options.cameraZ;
     const camY = options.cameraY;
     const camKeepoutVertical = camY > 0.2 && camY < Y_CEIL + 0.5;
+
+    const camDistXZ = Math.hypot(camX, camZ);
+    let rightX = 1;
+    let rightZ = 0;
+    if (camDistXZ > 1e-4) {
+      const fwdX = -camX / camDistXZ;
+      const fwdZ = -camZ / camDistXZ;
+      rightX = -fwdZ;
+      rightZ = fwdX;
+    }
 
     let peakImpulseDelta = 0;
     let peakImpulseIdx = -1;
@@ -160,22 +181,31 @@ export class PendulumField {
       let ax = -w2 * Math.sin(tx) - DAMPING * vx;
       let az = -w2 * Math.sin(tz) - DAMPING * vz;
 
-      // 4-neighbor aerodynamic wake coupling
+      const rx0 = restX[i];
+      const rz0 = restZ[i];
+      const sLat = rx0 * rightX + rz0 * rightZ;
+      const rodSidePos = sLat >= 0;
+
+      // 4-neighbor aerodynamic wake coupling (attenuated across the open PART corridor)
       const nBase = i * 4;
       let sumNx = 0;
       let sumNz = 0;
       for (let k = 0; k < 4; k++) {
         const ni = neighbors[nBase + k];
         if (ni >= 0) {
-          sumNx += thetaX[ni] - tx;
-          sumNz += thetaZ[ni] - tz;
+          let wCouple = 1.0;
+          if (partEnv > 1e-4) {
+            const nSidePos = restX[ni] * rightX + restZ[ni] * rightZ >= 0;
+            if (nSidePos !== rodSidePos) {
+              wCouple = 1.0 - partEnv;
+            }
+          }
+          sumNx += wCouple * (thetaX[ni] - tx);
+          sumNz += wCouple * (thetaZ[ni] - tz);
         }
       }
       ax += NEIGHBOR_COUPLING * sumNx;
       az += NEIGHBOR_COUPLING * sumNz;
-
-      const rx0 = restX[i];
-      const rz0 = restZ[i];
 
       // Ambient gallery breathing (strictly 0 under reduced motion)
       if (airScale > 0) {
@@ -184,12 +214,15 @@ export class PendulumField {
         az += airScale * 0.65 * Math.cos(phase * 0.87 + 1.1);
       }
 
-      // PART bilateral corridor along x = 0
+      // Camera-aligned bilateral PART corridor perpendicular to live sightline
       if (partEnv > 1e-4) {
-        const signX = rx0 >= 0 ? 1 : -1;
-        const expArg = clamp((rx0 * rx0) / PART_CORRIDOR_SIGMA_SQ, 0, 20);
-        const thetaTargetX = signX * PART_MAX_ANGLE * Math.exp(-expArg);
+        const side = rodSidePos ? 1 : -1;
+        const expArg = clamp((sLat * sLat) / PART_CORRIDOR_SIGMA_SQ, 0, 20);
+        const partAngle = side * PART_MAX_ANGLE * Math.exp(-expArg);
+        const thetaTargetX = partAngle * rightX;
+        const thetaTargetZ = partAngle * rightZ;
         ax += partEnv * PART_GAIN * (thetaTargetX - tx);
+        az += partEnv * PART_GAIN * (thetaTargetZ - tz);
       }
 
       // Live suspended body center
@@ -215,8 +248,9 @@ export class PendulumField {
           const dz = curZ - rayZ;
           const distSq = dx * dx + dy * dy + dz * dz;
 
-          if (distSq < 6.5) {
-            const w = Math.exp(clamp(-distSq / POINTER_SIGMA_SQ_2, -20, 0)) * ptrScale;
+          if (distSq < 3.6) {
+            const depthWeight = clamp(1.0 - (tRay - tSphereCenter + 0.35) / 3.4, 0.22, 1.0);
+            const w = Math.exp(clamp(-distSq / POINTER_SIGMA_SQ_2, -20, 0)) * ptrScale * depthWeight;
             let fpx = w * POINTER_BRUSH_GAIN * ptrVelX;
             let fpz = w * POINTER_BRUSH_GAIN * ptrVelZ;
 
@@ -262,19 +296,11 @@ export class PendulumField {
       let vx = velX[i] + accX[i] * dt;
       let vz = velZ[i] + accZ[i] * dt;
 
-      let tx = thetaX[i] + vx * dt;
-      let tz = thetaZ[i] + vz * dt;
+      let tx = softLimitAngle(thetaX[i] + vx * dt, ANGLE_SOFT_LIMIT);
+      let tz = softLimitAngle(thetaZ[i] + vz * dt, ANGLE_SOFT_LIMIT);
 
-      if (Math.abs(tx) > 0.01) {
-        tx = ANGLE_SOFT_LIMIT * Math.tanh(tx / ANGLE_SOFT_LIMIT);
-      }
-      if (Math.abs(tz) > 0.01) {
-        tz = ANGLE_SOFT_LIMIT * Math.tanh(tz / ANGLE_SOFT_LIMIT);
-      }
-
-      // Clamp velocity if angle saturates near soft limit
-      vx = clamp(vx, -6, 6);
-      vz = clamp(vz, -6, 6);
+      vx = clamp(vx, -4.5, 4.5);
+      vz = clamp(vz, -4.5, 4.5);
 
       velX[i] = vx;
       velZ[i] = vz;
@@ -285,7 +311,7 @@ export class PendulumField {
       swayEnergy[i] += (targetEnergy - swayEnergy[i]) * energyLerp;
     }
 
-    if (peakImpulseIdx >= 0 && peakImpulseDelta > 0.28) {
+    if (peakImpulseIdx >= 0 && peakImpulseDelta > 0.22) {
       if (!this.lastStrongImpulse || peakImpulseDelta > this.lastStrongImpulse.strength) {
         this.lastStrongImpulse = {
           rodIndex: peakImpulseIdx,

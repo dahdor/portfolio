@@ -14,7 +14,7 @@ export interface CameraPose {
 
 export const DESKTOP_BEATS: readonly [CameraBeat, CameraBeat, CameraBeat] = [
   { fov: 36, pos: [5.4, 3.65, 10.1], lookAt: [-0.25, 3.05, 0.0] },
-  { fov: 40, pos: [-3.45, 2.42, 2.98], lookAt: [0.35, 3.15, -0.25] },
+  { fov: 38, pos: [-4.45, 2.35, 4.15], lookAt: [0.45, 2.95, -0.15] },
   { fov: 35, pos: [0.95, 3.45, 11.45], lookAt: [-1.95, 3.08, 0.0] },
 ];
 
